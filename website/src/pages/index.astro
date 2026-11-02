@@ -2,99 +2,206 @@
 import Base from '../layouts/Base.astro';
 import { featureGroups, updates } from '../data/site.js';
 
-const base = import.meta.env.BASE_URL.replace(/\/$/, '');
+const repo = 'https://github.com/ESAditya1729/DocPulse-AI';
 
 // Render `backticks` in update bodies as <code>.
 const withCode = (s) =>
   s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/`([^`]+)`/g, '<code>$1</code>');
 
-const prereqTable = [
-  ['1', 'Linear Algebra', '● High', '▲▲ Medium', 'Matrix calculus', '§2, §3.1', 'Calculus, Vectors'],
-  ['2', 'Probability', '○ Low', '▲▲▲ Advanced', '—', '—', '—'],
+const groupMeta = {
+  Understand: { color: '#6366f1', blurb: 'Break a document into concepts, prerequisites and equations.' },
+  Navigate: { color: '#06b6d4', blurb: 'Move around a document and see how its parts connect.' },
+  Learn: { color: '#10b981', blurb: 'Turn what you read into something you remember.' },
+  Research: { color: '#f59e0b', blurb: 'Ask questions and get answers you can verify.' },
+  Maintain: { color: '#ec4899', blurb: 'Set up, diagnose and manage your environment.' },
+};
+
+const stats = [
+  ['15+', 'commands'],
+  ['100%', 'local citation checks'],
+  ['JSON', 'output on major commands'],
+  ['PDF · MD · TXT', 'supported inputs'],
 ];
+
+const steps = [
+  ['Parse', 'PDF, Markdown or text is normalized into a clean, sectioned document.'],
+  ['Chunk', 'Large documents are split and condensed with map-reduce so nothing is silently dropped.'],
+  ['Analyze', 'Specialized analyzers return typed results: concepts, prerequisites, equations and more.'],
+  ['Render', 'Read it in a rich terminal UI, pipe it as JSON, or export a Mermaid diagram or Anki deck.'],
+];
+
+const prereqRows = [
+  { n: 1, name: 'Linear Algebra', imp: 'high', diff: 'medium', needed: 'Matrix calculus in the derivation', sec: '§2, §3.1', deps: ['Calculus', 'Vectors'] },
+  { n: 2, name: 'Probability', imp: 'medium', diff: 'medium', needed: 'Loss function and sampling', sec: '§4', deps: ['Set theory'] },
+  { n: 3, name: 'Information Theory', imp: 'low', diff: 'advanced', needed: '', sec: '', deps: [] },
+];
+const impLabel = { high: '● High', medium: '◑ Medium', low: '○ Low' };
+const diffLabel = { medium: '▲▲ Medium', advanced: '▲▲▲ Advanced', beginner: '▲ Beginner' };
+
+const installCmd = `git clone ${repo}.git
+cd DocPulse-AI
+pip install -e .
+docpulse init`;
 ---
 <Base
   title="DocPulse — structured document intelligence for the terminal"
   description="DocPulse is a CLI that turns papers and docs into concepts, prerequisites, equations, study guides and grounded answers."
 >
   <main>
+    <!-- ================= HERO ================= -->
     <section class="hero">
-      <img src={`${base}/logo.png`} alt="DocPulse logo" width="120" height="120" />
-      <h1>Structured document intelligence, in your terminal.</h1>
-      <p class="lede">
-        DocPulse breaks a document into <strong>sections</strong>, <strong>concepts</strong>,
-        <strong>prerequisites</strong>, <strong>equations</strong>, <strong>references</strong> and
-        <strong>grounded evidence</strong> using LLMs through the IBM ICA Gateway.
-      </p>
-      <p class="cta">
-        <a class="btn primary" href="#quickstart">Get started</a>
-        <a class="btn" href="https://github.com/ESAditya1729/DocPulse-AI">View on GitHub</a>
-      </p>
+      <div class="hero-copy">
+        <p class="pill"><span class="dot"></span> Open source CLI · MIT</p>
+        <h1>Read documents <span class="grad-text">the&nbsp;structured&nbsp;way.</span></h1>
+        <p class="lede">
+          DocPulse turns papers and docs into <strong>concepts</strong>, <strong>prerequisites</strong>, <strong>equations</strong> and <strong>grounded, verified answers</strong> — right in your terminal.
+        </p>
+        <div class="cta">
+          <a class="btn primary" href="#quickstart">Get started</a>
+          <a class="btn ghost" href={repo}>Star on GitHub</a>
+        </div>
+        <div class="install">
+          <code>pip install git+https://github.com/ESAditya1729/DocPulse-AI.git</code>
+          <button type="button" class="copy" data-copy="pip install git+https://github.com/ESAditya1729/DocPulse-AI.git">Copy</button>
+        </div>
+      </div>
+
+      <div class="terminal" role="img" aria-label="Example output of the docpulse prerequisites command">
+        <div class="term-bar">
+          <span class="d r"></span><span class="d y"></span><span class="d g"></span>
+          <span class="term-title">~/papers</span>
+        </div>
+        <pre class="term-body"><span class="p">$</span> docpulse prerequisites attention.pdf
+
+<span class="box">╭──────────────── Prerequisites ────────────────╮</span>
+<span class="box">│</span> <b>attention.pdf</b>                                 <span class="box">│</span>
+<span class="box">│</span> <span class="dim">3 prerequisites identified</span>                    <span class="box">│</span>
+<span class="box">╰───────────────────────────────────────────────╯</span>
+<span class="c-hi">● High</span>    Linear Algebra      <span class="dim">§2, §3.1</span>
+<span class="c-md">◑ Medium</span>  Probability         <span class="dim">§4</span>
+<span class="c-lo">○ Low</span>     Information Theory  <span class="dim">—</span></pre>
+      </div>
     </section>
 
-    <section id="features">
-      <h2>Features</h2>
-      {featureGroups.map((group) => (
-        <div class="group">
-          <h3>{group.name}</h3>
-          <div class="grid">
-            {group.items.map(([cmd, desc]) => (
-              <div class="card">
-                <code>{cmd}</code>
-                <p>{desc}</p>
-              </div>
-            ))}
-          </div>
+    <!-- ================= STATS ================= -->
+    <section class="stats" aria-label="At a glance">
+      {stats.map(([big, small]) => (
+        <div class="stat">
+          <strong>{big}</strong>
+          <span>{small}</span>
         </div>
       ))}
-      <p class="note">
-        Every major command supports <code>--format json</code>, responses are cached locally, and
-        citations from <code>ask</code> are verified against the document with a local BM25 index.
-      </p>
     </section>
 
+    <!-- ================= FEATURES ================= -->
+    <section id="features">
+      <p class="eyebrow">Features</p>
+      <h2 class="section-title">Everything you need to understand a document</h2>
+      <p class="section-sub">Five groups of commands, one consistent interface. Every major command supports <code>--format json</code>.</p>
+
+      {featureGroups.map((group) => {
+        const meta = groupMeta[group.name] ?? { color: '#6366f1', blurb: '' };
+        return (
+          <div class="group" style={`--c:${meta.color}`}>
+            <div class="group-head">
+              <span class="swatch"></span>
+              <h3>{group.name}</h3>
+              <span class="blurb">{meta.blurb}</span>
+            </div>
+            <div class={`grid n-${group.items.length}`}>
+              {group.items.map(([cmd, desc]) => (
+                <article class="card">
+                  <code>{cmd}</code>
+                  <p>{desc}</p>
+                </article>
+              ))}
+            </div>
+          </div>
+        );
+      })}
+    </section>
+
+    <!-- ================= HOW IT WORKS ================= -->
+    <section id="how">
+      <p class="eyebrow">How it works</p>
+      <h2 class="section-title">From raw file to structured insight</h2>
+      <p class="section-sub">Documents are analyzed as a whole, with an explicit warning if anything is ever truncated.</p>
+      <ol class="steps">
+        {steps.map(([title, text], i) => (
+          <li>
+            <span class="num">{i + 1}</span>
+            <h3>{title}</h3>
+            <p>{text}</p>
+          </li>
+        ))}
+      </ol>
+    </section>
+
+    <!-- ================= PREREQUISITES PREVIEW ================= -->
     <section id="prerequisites-preview">
-      <h2>Prerequisites at a glance</h2>
-      <p>
-        <code>docpulse prerequisites paper.pdf</code> lists every prerequisite in one table, sorted by importance.
+      <p class="eyebrow">Spotlight</p>
+      <h2 class="section-title">Prerequisites at a glance</h2>
+      <p class="section-sub">
+        <code>docpulse prerequisites paper.pdf</code> lists everything you should know first in a single table,
+        sorted by importance.
       </p>
-      <div class="scroll">
+      <div class="table-wrap">
         <table>
           <thead>
             <tr><th>#</th><th>Prerequisite</th><th>Importance</th><th>Difficulty</th><th>Needed for</th><th>Sections</th><th>Depends on</th></tr>
           </thead>
           <tbody>
-            {prereqTable.map((row) => (
-              <tr>{row.map((cell) => <td>{cell}</td>)}</tr>
+            {prereqRows.map((r) => (
+              <tr>
+                <td class="dim">{r.n}</td>
+                <td><strong>{r.name}</strong></td>
+                <td><span class={`badge ${r.imp}`}>{impLabel[r.imp]}</span></td>
+                <td><span class={`badge d-${r.diff}`}>{diffLabel[r.diff]}</span></td>
+                <td>{r.needed || <span class="dim">—</span>}</td>
+                <td>{r.sec || <span class="dim">—</span>}</td>
+                <td>{r.deps.length ? r.deps.join(', ') : <span class="dim">—</span>}</td>
+              </tr>
             ))}
           </tbody>
         </table>
       </div>
     </section>
 
+    <!-- ================= QUICKSTART ================= -->
     <section id="quickstart">
-      <h2>Quickstart</h2>
-      <p>Requires Python 3.12+.</p>
-      <pre><code>git clone https://github.com/ESAditya1729/DocPulse-AI.git
-cd DocPulse-AI
-pip install -e .
+      <p class="eyebrow">Quickstart</p>
+      <h2 class="section-title">Up and running in a minute</h2>
+      <p class="section-sub">Requires Python 3.12+ and access to an IBM ICA Gateway endpoint.</p>
 
-# one-time gateway setup
-docpulse init
+      <div class="codeblock">
+        <div class="code-head">
+          <span>Install &amp; configure</span>
+          <button type="button" class="copy" data-copy={installCmd}>Copy</button>
+        </div>
+        <pre><code>{installCmd}</code></pre>
+      </div>
 
-# try it
-docpulse analyze paper.pdf
+      <div class="codeblock">
+        <div class="code-head">
+          <span>Try it</span>
+          <button type="button" class="copy" data-copy={'docpulse analyze paper.pdf\ndocpulse prerequisites paper.pdf\ndocpulse ask paper.pdf "Why is the attention score scaled?" --citations'}>Copy</button>
+        </div>
+        <pre><code>docpulse analyze paper.pdf
 docpulse prerequisites paper.pdf
 docpulse ask paper.pdf "Why is the attention score scaled?" --citations</code></pre>
-      <p>
-        Run <code>docpulse doctor</code> at any time to verify your configuration. The full CLI reference
-        is in the <a href="https://github.com/ESAditya1729/DocPulse-AI#readme">README</a>.
+      </div>
+
+      <p class="section-sub">
+        Run <code>docpulse doctor</code> any time to verify your setup. The full CLI reference is in the <a href={`${repo}#readme`}>README</a>.
       </p>
     </section>
 
+    <!-- ================= UPDATES ================= -->
     <section id="updates">
-      <h2>What's new</h2>
-      <ul class="updates">
+      <p class="eyebrow">Changelog</p>
+      <h2 class="section-title">What's new</h2>
+      <p class="section-sub">Recent improvements to DocPulse.</p>
+      <ol class="timeline">
         {updates.map((u) => (
           <li>
             <time datetime={u.date}>{u.date}</time>
@@ -102,35 +209,123 @@ docpulse ask paper.pdf "Why is the attention score scaled?" --citations</code></
             <p set:html={withCode(u.body)} />
           </li>
         ))}
-      </ul>
+      </ol>
     </section>
   </main>
 </Base>
 
 <style>
-  section { padding-top: 40px; }
-  h1 { font-size: 2.2rem; line-height: 1.2; margin: 16px 0; }
-  h2 { font-size: 1.5rem; margin: 0 0 12px; padding-bottom: 8px; border-bottom: 1px solid var(--border); }
-  h3 { font-size: 1.05rem; margin: 20px 0 8px; }
-  .hero { text-align: center; padding-top: 24px; }
-  .lede { max-width: 640px; margin: 0 auto; color: var(--muted); font-size: 1.1rem; }
-  .cta { display: flex; justify-content: center; gap: 12px; flex-wrap: wrap; margin-top: 24px; }
-  .btn { padding: 8px 18px; border: 1px solid var(--border); border-radius: 6px; text-decoration: none; color: var(--text); font-weight: 500; }
-  .btn.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
-  .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 12px; }
-  .card { background: var(--surface); border: 1px solid var(--border); border-radius: 8px; padding: 12px 14px; }
-  .card code { font-size: 13px; font-weight: 600; word-break: break-word; }
-  .card p { margin: 6px 0 0; color: var(--muted); font-size: 14px; }
-  .note { color: var(--muted); font-size: 14px; }
-  .scroll { overflow-x: auto; }
-  table { border-collapse: collapse; width: 100%; font-size: 14px; }
-  th, td { border: 1px solid var(--border); padding: 8px 10px; text-align: left; white-space: nowrap; }
-  th { background: var(--surface); }
-  pre { background: var(--code-bg); color: var(--code-text); padding: 16px; border-radius: 8px; overflow-x: auto; font-size: 13px; line-height: 1.5; }
-  p code, li code { background: var(--surface); border: 1px solid var(--border); border-radius: 4px; padding: 1px 5px; font-size: 0.9em; }
-  .updates { list-style: none; padding: 0; margin: 0; }
-  .updates li { border-left: 3px solid var(--accent); padding: 2px 0 2px 16px; margin: 20px 0; }
-  .updates time { color: var(--muted); font-size: 13px; }
-  .updates h3 { margin: 2px 0 4px; }
-  .updates p { margin: 0; color: var(--muted); }
+  /* ---------- hero ---------- */
+  .hero { display: grid; grid-template-columns: minmax(0, 1.05fr) minmax(0, 1fr); gap: 48px; align-items: center; padding-top: 72px; }
+  .hero > * { min-width: 0; }
+  .pill { display: inline-flex; align-items: center; gap: 8px; margin: 0 0 18px; padding: 5px 12px; border: 1px solid var(--border); border-radius: 999px; background: var(--surface); color: var(--muted); font-size: 0.82rem; }
+  .dot { width: 8px; height: 8px; border-radius: 50%; background: #10b981; box-shadow: 0 0 0 3px rgba(16, 185, 129, 0.2); }
+  h1 { font-size: clamp(2.2rem, 5.2vw, 3.6rem); line-height: 1.08; letter-spacing: -0.035em; margin: 0 0 18px; }
+  .grad-text { background: var(--grad); -webkit-background-clip: text; background-clip: text; color: transparent; }
+  .lede { color: var(--muted); font-size: 1.12rem; max-width: 540px; margin: 0 0 28px; }
+  .lede strong { color: var(--text); font-weight: 600; }
+  .cta { display: flex; gap: 12px; flex-wrap: wrap; margin-bottom: 22px; }
+  .btn { display: inline-flex; align-items: center; padding: 11px 22px; border-radius: 10px; font-weight: 600; font-size: 0.95rem; border: 1px solid var(--border); color: var(--text); transition: transform 0.15s, box-shadow 0.15s, background 0.15s; }
+  .btn:hover { text-decoration: none; transform: translateY(-1px); }
+  .btn.primary { background: var(--grad); border-color: transparent; color: #fff; box-shadow: 0 6px 20px rgba(99, 102, 241, 0.35); }
+  .btn.ghost { background: var(--surface); }
+  .btn.ghost:hover { background: var(--surface-2); }
+  .install { display: flex; width: fit-content; max-width: 100%; align-items: center; gap: 12px; padding: 8px 8px 8px 16px; border: 1px solid var(--border); border-radius: 10px; background: var(--surface); }
+  .install code { font-size: 0.8rem; min-width: 0; overflow-wrap: anywhere; }
+  .install .copy { flex: none; }
+
+  .copy { cursor: pointer; font: 600 0.78rem var(--sans); padding: 6px 12px; border-radius: 7px; border: 1px solid var(--border); background: var(--surface-2); color: var(--muted); transition: color 0.15s, border-color 0.15s; }
+  .copy:hover { color: var(--text); border-color: var(--accent); }
+
+  /* ---------- terminal ---------- */
+  .terminal { border: 1px solid var(--border); border-radius: var(--radius); background: var(--code-bg); box-shadow: var(--shadow); overflow: hidden; }
+  .term-bar { display: flex; align-items: center; gap: 7px; padding: 11px 14px; border-bottom: 1px solid rgba(255, 255, 255, 0.07); background: rgba(255, 255, 255, 0.03); }
+  .d { width: 11px; height: 11px; border-radius: 50%; }
+  .d.r { background: #ff5f57; } .d.y { background: #febc2e; } .d.g { background: #28c840; }
+  .term-title { margin-left: 8px; color: #7d8aa5; font-size: 0.78rem; font-family: var(--mono); }
+  .term-body { margin: 0; padding: 18px 18px 20px; color: var(--code-text); font-size: 0.78rem; line-height: 1.6; overflow-x: auto; white-space: pre; }
+  .term-body .p { color: #10b981; }
+  .term-body .box { color: #38bdf8; }
+  .term-body .dim { color: #7d8aa5; }
+  .term-body .c-hi { color: #f87171; font-weight: 700; }
+  .term-body .c-md { color: #fbbf24; font-weight: 700; }
+  .term-body .c-lo { color: #4ade80; }
+
+  /* ---------- stats ---------- */
+  .stats { display: grid; grid-template-columns: repeat(4, 1fr); gap: 1px; margin-top: 64px; padding: 0; border: 1px solid var(--border); border-radius: var(--radius); background: var(--border); overflow: hidden; }
+  .stat { background: var(--surface); padding: 22px 16px; text-align: center; }
+  .stat strong { display: block; font-size: 1.5rem; letter-spacing: -0.02em; background: var(--grad); -webkit-background-clip: text; background-clip: text; color: transparent; }
+  .stat span { color: var(--muted); font-size: 0.85rem; }
+
+  /* ---------- features ---------- */
+  .group { margin-top: 36px; }
+  .group-head { display: flex; align-items: baseline; flex-wrap: wrap; gap: 6px 12px; margin-bottom: 14px; }
+  .group-head h3 { margin: 0; font-size: 1.15rem; }
+  .swatch { align-self: center; width: 10px; height: 10px; border-radius: 3px; background: var(--c); }
+  .blurb { color: var(--muted); font-size: 0.9rem; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 14px; }
+  @media (min-width: 700px) { .grid.n-4 { grid-template-columns: repeat(2, 1fr); } }
+  .card { position: relative; padding: 16px 18px 16px 20px; border: 1px solid var(--border); border-radius: 12px; background: var(--surface); overflow: hidden; transition: transform 0.18s, border-color 0.18s, box-shadow 0.18s; }
+  .card::before { content: ""; position: absolute; inset: 0 auto 0 0; width: 3px; background: var(--c); opacity: 0.85; }
+  .card:hover { transform: translateY(-3px); border-color: var(--c); box-shadow: var(--shadow); }
+  .card code { display: block; font-size: 0.82rem; font-weight: 600; color: var(--text); word-break: break-word; }
+  .card p { margin: 6px 0 0; color: var(--muted); font-size: 0.9rem; }
+
+  code { font-size: 0.9em; }
+  p code, li code { white-space: nowrap; padding: 1px 6px; border: 1px solid var(--border); border-radius: 5px; background: var(--surface-2); }
+
+  /* ---------- steps ---------- */
+  .steps { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(4, 1fr); gap: 16px; counter-reset: s; }
+  .steps li { position: relative; padding: 20px; border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface); }
+  .steps .num { display: inline-grid; place-items: center; width: 30px; height: 30px; margin-bottom: 10px; border-radius: 9px; background: var(--grad); color: #fff; font-weight: 700; font-size: 0.9rem; }
+  .steps h3 { margin: 0 0 6px; font-size: 1.05rem; }
+  .steps p { margin: 0; color: var(--muted); font-size: 0.9rem; }
+
+  /* ---------- table ---------- */
+  .table-wrap { overflow-x: auto; border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface); box-shadow: var(--shadow); }
+  table { width: 100%; border-collapse: collapse; font-size: 0.9rem; }
+  th, td { padding: 12px 16px; text-align: left; border-bottom: 1px solid var(--border); white-space: nowrap; }
+  th { background: var(--surface-2); color: var(--muted); font-size: 0.74rem; letter-spacing: 0.08em; text-transform: uppercase; }
+  tbody tr:last-child td { border-bottom: 0; }
+  tbody tr:hover { background: var(--surface-2); }
+  .dim { color: var(--muted); }
+  .badge { display: inline-block; padding: 2px 10px; border-radius: 999px; font-size: 0.78rem; font-weight: 600; }
+  .badge.high { background: rgba(239, 68, 68, 0.14); color: #ef4444; }
+  .badge.medium { background: rgba(245, 158, 11, 0.16); color: #d97706; }
+  .badge.low { background: rgba(16, 185, 129, 0.14); color: #059669; }
+  .badge.d-beginner { background: rgba(16, 185, 129, 0.14); color: #059669; }
+  .badge.d-medium { background: rgba(245, 158, 11, 0.16); color: #d97706; }
+  .badge.d-advanced { background: rgba(239, 68, 68, 0.14); color: #ef4444; }
+  [data-theme="dark"] .badge.medium, [data-theme="dark"] .badge.d-medium { color: #fbbf24; }
+  [data-theme="dark"] .badge.low, [data-theme="dark"] .badge.d-beginner { color: #34d399; }
+  [data-theme="dark"] .badge.high, [data-theme="dark"] .badge.d-advanced { color: #f87171; }
+
+  /* ---------- code blocks ---------- */
+  .codeblock { margin-bottom: 16px; border: 1px solid var(--border); border-radius: var(--radius); overflow: hidden; background: var(--code-bg); box-shadow: var(--shadow); }
+  .code-head { display: flex; align-items: center; justify-content: space-between; padding: 8px 10px 8px 16px; border-bottom: 1px solid rgba(255, 255, 255, 0.07); background: rgba(255, 255, 255, 0.03); color: #7d8aa5; font-size: 0.8rem; }
+  .code-head .copy { background: rgba(255, 255, 255, 0.06); border-color: rgba(255, 255, 255, 0.12); color: #a9b6d1; }
+  .codeblock pre { margin: 0; padding: 16px 18px; overflow-x: auto; color: var(--code-text); font-size: 0.85rem; line-height: 1.7; }
+  .codeblock code { background: none; border: 0; padding: 0; font-size: inherit; }
+
+  /* ---------- timeline ---------- */
+  .timeline { list-style: none; margin: 0; padding: 0 0 0 22px; border-left: 2px solid var(--border); }
+  .timeline li { position: relative; margin: 0 0 28px; padding-left: 18px; }
+  .timeline li::before { content: ""; position: absolute; left: -30px; top: 6px; width: 12px; height: 12px; border-radius: 50%; background: var(--grad); box-shadow: 0 0 0 4px var(--bg); }
+  .timeline time { color: var(--accent-2); font: 600 0.8rem var(--mono); }
+  .timeline h3 { margin: 2px 0 4px; font-size: 1.08rem; }
+  .timeline p { margin: 0; color: var(--muted); max-width: 680px; }
+  /* set:html content is not scoped by Astro, so reach it with :global */
+  .timeline p :global(code) { white-space: nowrap; padding: 1px 6px; border: 1px solid var(--border); border-radius: 5px; background: var(--surface-2); font-size: 0.9em; }
+
+  /* ---------- responsive ---------- */
+  @media (max-width: 900px) {
+    .hero { grid-template-columns: minmax(0, 1fr); gap: 36px; padding-top: 48px; }
+    .steps { grid-template-columns: repeat(2, 1fr); }
+    .stats { grid-template-columns: repeat(2, 1fr); }
+  }
+  @media (max-width: 520px) {
+    .steps { grid-template-columns: 1fr; }
+    .grid { grid-template-columns: 1fr; }
+    section { padding-top: 56px; }
+  }
 </style>
