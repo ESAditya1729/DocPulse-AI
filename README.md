@@ -10,6 +10,10 @@
   <img src="https://img.shields.io/badge/version-0.1.0-informational" alt="Version 0.1.0"/>
 </p>
 
+<p align="center">
+  <a href="https://esaditya1729.github.io/DocPulse-AI/"><strong>Website &amp; release notes</strong></a>
+</p>
+
 `docpulse` is a fast, modern CLI tool for structured document intelligence, learning, and research. Rather than treating documents as unformatted text blobs or simply asking for free-form summaries, DocPulse decomposes documents into structured collections of **sections**, **concepts**, **prerequisites**, **equations**, **references**, and **grounded evidence** powered by LLMs through the **IBM ICA Gateway**.
 
 ```mermaid
@@ -56,7 +60,7 @@ graph TD
 ### Learn
 - **`docpulse study <doc>`** — Interactive study guide generator with key concepts, prerequisite review topics, active-recall flashcards, and self-assessment questions (conceptual, multiple-choice, short-answer).
 - **`docpulse drill <doc>`** — Interactive flashcard drill with self-grading (hit / miss / skip) and a color-coded final score panel — the study loop closes, right in the terminal.
-- **`docpulse anki <doc>`** — Export flashcards and quiz questions as an **Anki-importable deck** (TSV or CSV), with `--output <file>` for file output or piping straight to stdout.
+- **`docpulse anki <doc>`** — Export flashcards and quiz questions as an **Anki-importable deck** (TSV or CSV). In a terminal it shows a readable card table with import steps; use `--output <file>` to save the deck, or redirect/pipe it (`> deck.tsv`) to get the raw, import-ready file contents.
 - **`docpulse export <doc>`** — Export a complete study guide as a Markdown README or JSON file.
 
 ### Research
@@ -129,7 +133,7 @@ docpulse concepts paper.pdf
 docpulse concepts paper.pdf --name "attention"
 docpulse concepts paper.pdf --format json
 
-# Prerequisite analysis — difficulty levels, dependencies, relevant sections
+# Prerequisite table — importance, difficulty, dependencies, relevant sections
 docpulse prerequisites paper.pdf
 docpulse prerequisites paper.pdf --format json
 
@@ -170,9 +174,10 @@ docpulse drill paper.pdf --questions 10
 docpulse export paper.pdf --format md --output study_notes.md
 
 # Export an Anki-importable flashcard deck (TSV or CSV)
-docpulse anki paper.pdf
+docpulse anki paper.pdf                         # preview the cards in a table (nothing is saved)
+docpulse anki paper.pdf --output deck.tsv       # save the deck to a file
 docpulse anki paper.pdf --format csv --output deck.csv
-docpulse anki paper.pdf --no-questions          # flashcards only, piped to stdout
+docpulse anki paper.pdf --no-questions > deck.tsv   # flashcards only; piped output is the raw deck
 ```
 
 ---

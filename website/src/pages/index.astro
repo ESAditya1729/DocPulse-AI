@@ -1,0 +1,136 @@
+---
+import Base from '../layouts/Base.astro';
+import { featureGroups, updates } from '../data/site.js';
+
+const base = import.meta.env.BASE_URL.replace(/\/$/, '');
+
+// Render `backticks` in update bodies as <code>.
+const withCode = (s) =>
+  s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/`([^`]+)`/g, '<code>$1</code>');
+
+const prereqTable = [
+  ['1', 'Linear Algebra', '● High', '▲▲ Medium', 'Matrix calculus', '§2, §3.1', 'Calculus, Vectors'],
+  ['2', 'Probability', '○ Low', '▲▲▲ Advanced', '—', '—', '—'],
+];
+---
+<Base
+  title="DocPulse — structured document intelligence for the terminal"
+  description="DocPulse is a CLI that turns papers and docs into concepts, prerequisites, equations, study guides and grounded answers."
+>
+  <main>
+    <section class="hero">
+      <img src={`${base}/logo.png`} alt="DocPulse logo" width="120" height="120" />
+      <h1>Structured document intelligence, in your terminal.</h1>
+      <p class="lede">
+        DocPulse breaks a document into <strong>sections</strong>, <strong>concepts</strong>,
+        <strong>prerequisites</strong>, <strong>equations</strong>, <strong>references</strong> and
+        <strong>grounded evidence</strong> using LLMs through the IBM ICA Gateway.
+      </p>
+      <p class="cta">
+        <a class="btn primary" href="#quickstart">Get started</a>
+        <a class="btn" href="https://github.com/ESAditya1729/DocPulse-AI">View on GitHub</a>
+      </p>
+    </section>
+
+    <section id="features">
+      <h2>Features</h2>
+      {featureGroups.map((group) => (
+        <div class="group">
+          <h3>{group.name}</h3>
+          <div class="grid">
+            {group.items.map(([cmd, desc]) => (
+              <div class="card">
+                <code>{cmd}</code>
+                <p>{desc}</p>
+              </div>
+            ))}
+          </div>
+        </div>
+      ))}
+      <p class="note">
+        Every major command supports <code>--format json</code>, responses are cached locally, and
+        citations from <code>ask</code> are verified against the document with a local BM25 index.
+      </p>
+    </section>
+
+    <section id="prerequisites-preview">
+      <h2>Prerequisites at a glance</h2>
+      <p>
+        <code>docpulse prerequisites paper.pdf</code> lists every prerequisite in one table, sorted by importance.
+      </p>
+      <div class="scroll">
+        <table>
+          <thead>
+            <tr><th>#</th><th>Prerequisite</th><th>Importance</th><th>Difficulty</th><th>Needed for</th><th>Sections</th><th>Depends on</th></tr>
+          </thead>
+          <tbody>
+            {prereqTable.map((row) => (
+              <tr>{row.map((cell) => <td>{cell}</td>)}</tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <section id="quickstart">
+      <h2>Quickstart</h2>
+      <p>Requires Python 3.12+.</p>
+      <pre><code>git clone https://github.com/ESAditya1729/DocPulse-AI.git
+cd DocPulse-AI
+pip install -e .
+
+# one-time gateway setup
+docpulse init
+
+# try it
+docpulse analyze paper.pdf
+docpulse prerequisites paper.pdf
+docpulse ask paper.pdf "Why is the attention score scaled?" --citations</code></pre>
+      <p>
+        Run <code>docpulse doctor</code> at any time to verify your configuration. The full CLI reference
+        is in the <a href="https://github.com/ESAditya1729/DocPulse-AI#readme">README</a>.
+      </p>
+    </section>
+
+    <section id="updates">
+      <h2>What's new</h2>
+      <ul class="updates">
+        {updates.map((u) => (
+          <li>
+            <time datetime={u.date}>{u.date}</time>
+            <h3>{u.title}</h3>
+            <p set:html={withCode(u.body)} />
+          </li>
+        ))}
+      </ul>
+    </section>
+  </main>
+</Base>
+
+<style>
+  section { padding-top: 40px; }
+  h1 { font-size: 2.2rem; line-height: 1.2; margin: 16px 0; }
+  h2 { font-size: 1.5rem; margin: 0 0 12px; padding-bottom: 8px; border-bottom: 1px solid var(--border); }
+  h3 { font-size: 1.05rem; margin: 20px 0 8px; }
+  .hero { text-align: center; padding-top: 24px; }
+  .lede { max-width: 640px; margin: 0 auto; color: var(--muted); font-size: 1.1rem; }
+  .cta { display: flex; justify-content: center; gap: 12px; flex-wrap: wrap; margin-top: 24px; }
+  .btn { padding: 8px 18px; border: 1px solid var(--border); border-radius: 6px; text-decoration: none; color: var(--text); font-weight: 500; }
+  .btn.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 12px; }
+  .card { background: var(--surface); border: 1px solid var(--border); border-radius: 8px; padding: 12px 14px; }
+  .card code { font-size: 13px; font-weight: 600; word-break: break-word; }
+  .card p { margin: 6px 0 0; color: var(--muted); font-size: 14px; }
+  .note { color: var(--muted); font-size: 14px; }
+  .scroll { overflow-x: auto; }
+  table { border-collapse: collapse; width: 100%; font-size: 14px; }
+  th, td { border: 1px solid var(--border); padding: 8px 10px; text-align: left; white-space: nowrap; }
+  th { background: var(--surface); }
+  pre { background: var(--code-bg); color: var(--code-text); padding: 16px; border-radius: 8px; overflow-x: auto; font-size: 13px; line-height: 1.5; }
+  p code, li code { background: var(--surface); border: 1px solid var(--border); border-radius: 4px; padding: 1px 5px; font-size: 0.9em; }
+  .updates { list-style: none; padding: 0; margin: 0; }
+  .updates li { border-left: 3px solid var(--accent); padding: 2px 0 2px 16px; margin: 20px 0; }
+  .updates time { color: var(--muted); font-size: 13px; }
+  .updates h3 { margin: 2px 0 4px; }
+  .updates p { margin: 0; color: var(--muted); }
+</style>

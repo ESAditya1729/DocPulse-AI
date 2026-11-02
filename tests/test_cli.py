@@ -216,7 +216,10 @@ def test_cli_concepts_command_text_and_json(mock_client_cls, tmp_path):
 
 
 @patch("docpulse.cli.ICAGatewayClient")
-def test_cli_prerequisites_command(mock_client_cls, tmp_path):
+def test_cli_prerequisites_command(mock_client_cls, tmp_path, monkeypatch):
+    # The table wraps cell text on narrow terminals; give it room.
+    monkeypatch.setenv("COLUMNS", "120")
+
     
     sample_file = tmp_path / "test.md"
     sample_file.write_text("# Math Paper\nRequires linear algebra.", encoding="utf-8")
@@ -494,7 +497,8 @@ def test_cli_cache_status_and_clear(tmp_path):
 
     res = runner.invoke(app, ["cache"])
     assert res.exit_code == 0
-    assert "Entries: 2" in res.output
+    assert "Response Cache" in res.output
+    assert "Entries" in res.output and "2 (" in res.output
 
     res_json = runner.invoke(app, ["cache", "--format", "json"])
     assert res_json.exit_code == 0
@@ -506,7 +510,7 @@ def test_cli_cache_status_and_clear(tmp_path):
     assert list(cache_dir.glob("*.json")) == []
 
     res_empty = runner.invoke(app, ["cache"])
-    assert "Entries: 0" in res_empty.output
+    assert "Entries" in res_empty.output and "0 (" in res_empty.output
 
 
 @patch("docpulse.cli.ICAGatewayClient")

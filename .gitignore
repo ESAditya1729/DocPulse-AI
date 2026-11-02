@@ -31,3 +31,8 @@ config.json
 
 #do not include the additional documentation files generated
 DocPulse-LightHouse-Documentation.md
+
+# Website (Astro)
+website/node_modules/
+website/dist/
+website/.astro/

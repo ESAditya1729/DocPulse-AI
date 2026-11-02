@@ -8,6 +8,7 @@ from pathlib import Path
 from typing import Any, NoReturn
 
 import typer
+from rich import box
 from rich.panel import Panel
 from rich.prompt import Confirm, Prompt
 from rich.table import Table
@@ -59,6 +60,7 @@ from docpulse.prompts import (
     SYSTEM_PROMPT,
 )
 from docpulse.renderers import (
+    PANEL_WIDTH,
     _ensure_utf8,
     build_anki_rows,
     console,
@@ -66,6 +68,7 @@ from docpulse.renderers import (
     format_anki_deck,
     generate_document_map_mermaid,
     print_json,
+    render_anki_preview,
     render_answer_with_citations_text,
     render_comparison_text,
     render_concepts_text,
@@ -147,9 +150,7 @@ def fail(
         if is_json:
             print_json({"error": exc.message, "hint": exc.hint, **payload})
         else:
-            console.print(f"[bold red]Error:[/bold red] {exc.message}")
-            if exc.hint:
-                console.print(f"[dim]{exc.hint}[/dim]")
+            console.print(_error_panel("Error", exc.message, exc.hint))
         raise typer.Exit(exc.exit_code) from exc
 
     if opts.debug:
@@ -158,10 +159,25 @@ def fail(
     if is_json:
         print_json({"error": message, "unexpected": True, **payload})
     else:
-        console.print(f"[bold red]Unexpected error:[/bold red] {message}")
-        if not opts.debug:
-            console.print("[dim]Re-run with --debug for the full traceback.[/dim]")
+        hint = None if opts.debug else "Re-run with --debug for the full traceback."
+        console.print(_error_panel("Unexpected error", message, hint))
     raise typer.Exit(EXIT_INTERNAL) from exc
+
+
+def _error_panel(title: str, message: str, hint: str | None = None) -> Panel:
+    """Red error card; message/hint are Text so brackets in them print literally."""
+    body = Text(message)
+    if hint:
+        body.append("\n\n")
+        body.append("Hint  ", style="bold yellow")
+        body.append(hint, style="dim")
+    return Panel(
+        body,
+        title=f"[bold red]✗ {title}[/bold red]",
+        title_align="left",
+        border_style="red",
+        padding=(0, 2),
+    )
 
 
 def show_warnings(warnings: list[str], *, is_json: bool, to_stderr: bool = False) -> None:
@@ -171,11 +187,12 @@ def show_warnings(warnings: list[str], *, is_json: bool, to_stderr: bool = False
     """
     if is_json:
         return
+    target = err_console if to_stderr else console
     for warning in warnings:
-        if to_stderr:
-            err_console.print(f"[yellow]Warning:[/yellow] {warning}")
-        else:
-            console.print(f"[yellow]Warning:[/yellow] {warning}")
+        line = Text()
+        line.append("⚠ Warning  ", style="bold yellow")
+        line.append(warning)
+        target.print(line)
 
 
 def truncation_warning(config: Config) -> str:
@@ -286,7 +303,7 @@ def main(
 ):
     """DocPulse CLI root callback."""
     # Rich renders unicode checkmarks and equations on every command; a legacy
-    # Windows stream (cp1252) would crash mid-table on the first ✓/Σ. Same
+    # Windows stream (cp1252) would crash mid-table on the first [OK]/Σ. Same
     # treatment JSON output already gets, for both human and pipe use.
     _ensure_utf8(sys.stdout)
     _ensure_utf8(sys.stderr)
@@ -380,7 +397,7 @@ def init():
     )
 
     cfg_path = save_config(new_config)
-    console.print(f"[green]✓[/green] Configuration saved to [bold]{cfg_path}[/bold]")
+    console.print(f"[green][OK][/green] Configuration saved to [bold]{cfg_path}[/bold]")
 
     with console.status("[bold green]Verifying connection & gateway health...", spinner="dots"):
         client = ICAGatewayClient(new_config)
@@ -388,11 +405,11 @@ def init():
 
     if health["status"] == "ok":
         models_info = f" ({health.get('models_count', 0)} items available)" if "models_count" in health else ""
-        console.print(f"[bold green]✓ Connection successful![/bold green] Endpoint: {health.get('endpoint')}{models_info}")
+        console.print(f"[bold green][OK] Connection successful![/bold green] Endpoint: {health.get('endpoint')}{models_info}")
         with console.status(f"[bold green]Verifying model '{new_config.model_id}'...", spinner="dots"):
             model_check = client.probe_chat()
         if isinstance(model_check, dict) and model_check.get("status") == "ok":
-            console.print(f"[green]✓[/green] Model [bold]{new_config.model_id}[/bold] responded to a test call.")
+            console.print(f"[green][OK][/green] Model [bold]{new_config.model_id}[/bold] responded to a test call.")
         else:
             message = model_check.get("message") if isinstance(model_check, dict) else model_check
             console.print(f"[yellow]! Model check:[/yellow] {message}")
@@ -463,18 +480,26 @@ def cache(
         print_json(payload)
         return
 
-    console.print(f"[bold cyan]Cache:[/bold cyan] {payload['path']}")
+    details = Table.grid(padding=(0, 2))
+    details.add_column(style="dim", no_wrap=True)
+    details.add_column()
+    details.add_row("Location", Text(str(payload["path"])))
     if clear:
-        console.print(
-            f"[bold green]✓[/bold green] Cleared {cleared_entries} entries "
-            f"({_human_size(cleared_bytes)} freed); {len(entries_after)} remain."
+        details.add_row(
+            "Cleared",
+            Text(f"[OK] Cleared {cleared_entries} entries ({_human_size(cleared_bytes)} freed); {len(entries_after)} remain."),
         )
     else:
-        console.print(f"[dim]Entries:[/dim] {len(entries_after)} ({_human_size(size_after)})")
-        if entries_after:
-            console.print("[dim]Run 'docpulse cache --clear' to remove them all.[/dim]")
-        else:
-            console.print("[dim]Cache is empty; it fills automatically on first use.[/dim]")
+        details.add_row("Entries", Text(f"{len(entries_after)} ({_human_size(size_after)})"))
+        details.add_row(
+            "Tip",
+            Text(
+                "Run 'docpulse cache --clear' to remove them all."
+                if entries_after
+                else "Cache is empty; it fills automatically on first use."
+            ),
+        )
+    console.print(Panel(details, title="[bold cyan]Response Cache[/bold cyan]", title_align="left", border_style="cyan", padding=(0, 2)))
 
 
 @app.command()
@@ -564,18 +589,39 @@ def doctor(
         print_json({"status": verdict, "checks": checks, "warnings": len(warned)})
         raise typer.Exit(exit_code)
 
-    icons = {"pass": "[green]✓ pass[/green]", "warn": "[yellow]! warn[/yellow]", "fail": "[red]✗ fail[/red]", "skip": "[dim]- skip[/dim]"}
-    table = Table(title="DocPulse Doctor", show_header=True, header_style="bold magenta")
-    table.add_column("Check", style="cyan")
-    table.add_column("Status", width=10)
-    table.add_column("Detail")
+    icons = {
+        "pass": "[bold green][OK] pass[/bold green]",
+        "warn": "[bold yellow]! warn[/bold yellow]",
+        "fail": "[bold red]✗ fail[/bold red]",
+        "skip": "[dim]- skip[/dim]",
+    }
+    table = Table(
+        title="DocPulse Doctor",
+        box=box.ROUNDED,
+        border_style="dim",
+        show_header=True,
+        header_style="bold cyan",
+        show_lines=True,
+        width=PANEL_WIDTH,
+    )
+    table.add_column("Check", style="bold", no_wrap=True)
+    table.add_column("Status", width=8, no_wrap=True)
+    table.add_column("Detail", ratio=1)
     for check in checks:
-        table.add_row(check["name"], icons.get(check["status"], check["status"]), check["detail"])
+        table.add_row(check["name"], icons.get(check["status"], check["status"]), Text(check["detail"]))
     console.print(table)
+
+    warn_note = f"{len(warned)} warning{'s' if len(warned) != 1 else ''}"
     if failed:
-        console.print(f"[bold red]{len(failed)} check(s) failed[/bold red] ({len(warned)} warning(s)).")
+        verdict_text = f"✗ {len(failed)} check{'s' if len(failed) != 1 else ''} failed  •  {warn_note}"
+        style = "red"
+    elif warned:
+        verdict_text = f"[OK] All checks passed  •  {warn_note}"
+        style = "yellow"
     else:
-        console.print(f"[bold green]All checks passed[/bold green] ({len(warned)} warning(s)).")
+        verdict_text = "[OK] All checks passed  •  no warnings"
+        style = "green"
+    console.print(Panel(f"[bold {style}]{verdict_text}[/bold {style}]", border_style=style, width=PANEL_WIDTH))
     raise typer.Exit(exit_code)
 
 
@@ -604,14 +650,26 @@ def analyze(
                 f" - {len(parsed.sections)} sections indexed.[/dim]"
             )
 
-            table = Table(title=f"Indexed Sections: {parsed.file_name}", show_header=True, header_style="bold magenta")
-            table.add_column("ID", style="dim", width=6)
-            table.add_column("Section Title", style="cyan")
-            table.add_column("Level / Page", justify="right")
+            table = Table(
+                title=f"Indexed Sections: {parsed.file_name}",
+                box=box.ROUNDED,
+                border_style="dim",
+                show_header=True,
+                header_style="bold cyan",
+                width=PANEL_WIDTH,
+            )
+            table.add_column("ID", style="dim", width=5, justify="right", no_wrap=True)
+            table.add_column("Section Title", style="cyan", ratio=1)
+            table.add_column("Level / Page", justify="right", no_wrap=True)
 
-            for sec in parsed.sections:
+            # A real paper can index dozens of sections; showing them all pushes
+            # the actual analysis off-screen, so cap the preview.
+            shown = parsed.sections[:15]
+            for sec in shown:
                 level_page = f"Page {sec.page_number}" if sec.page_number else f"H{sec.level}"
-                table.add_row(str(sec.id), sec.title, level_page)
+                table.add_row(str(sec.id), Text(sec.title), level_page)
+            if len(parsed.sections) > len(shown):
+                table.add_row("…", Text(f"+ {len(parsed.sections) - len(shown)} more sections"), "")
 
             console.print(table)
             console.print()
@@ -649,7 +707,7 @@ def analyze(
                     render_markdown_with_equations(result),
                     title=f"Analysis: {parsed.file_name}",
                     border_style="green",
-                    expand=False,
+                    width=PANEL_WIDTH,
                 )
             )
 
@@ -717,7 +775,7 @@ def section(
                 render_markdown_with_equations(result),
                 title=f"Section {sec.id}: {sec.title}",
                 border_style="cyan",
-                expand=False,
+                width=PANEL_WIDTH,
             )
         )
 
@@ -892,7 +950,7 @@ def sources(
                 render_markdown_with_equations(result),
                 title=f"Sources & Citations: {parsed.file_name}",
                 border_style="yellow",
-                expand=False,
+                width=PANEL_WIDTH,
             )
         )
 
@@ -902,6 +960,7 @@ def document_map(
     ctx: typer.Context,
     doc: Path = typer.Argument(..., help="Path to document file"),
     format: str = typer.Option("text", "--format", "-f", help="Output format: 'text', 'json', or 'mermaid'"),
+    output: Path | None = typer.Option(None, "--output", "-o", help="Write output to this file"),
     no_cache: bool = typer.Option(False, "--no-cache", help="Bypass the response cache and force a fresh LLM call"),
 ):
     """Generate a unified structural map connecting sections, concepts, prerequisites, equations, and references."""
@@ -909,6 +968,7 @@ def document_map(
     config = load_config()
     fmt = format.lower()
     is_json = fmt == "json"
+    is_mermaid = fmt == "mermaid"
     is_non_text = fmt in ("json", "mermaid")
     context = {"document": doc.name, "command": "map"}
 
@@ -982,12 +1042,48 @@ def document_map(
         references=references,
     )
 
-    if fmt == "json":
-        print_json({**doc_map.model_dump(), "warnings": warnings})
-    elif fmt == "mermaid":
+    if is_json:
+        payload = render_json({**doc_map.model_dump(), "warnings": warnings})
+        if output is not None:
+            try:
+                with open(output, "w", encoding="utf-8") as f:
+                    f.write(payload)
+                show_warnings(warnings, is_json=False)
+                console.print(f"[bold green][OK] Document map (JSON) written to:[/bold green] [cyan]{output}[/cyan]")
+            except OSError as exc:
+                raise DocumentError(f"Could not write to {output}: {exc}") from exc
+            return
+        sys.stdout.write(payload + "\n")
+    elif is_mermaid:
+        mermaid = generate_document_map_mermaid(doc_map)
+        if output is not None:
+            try:
+                with open(output, "w", encoding="utf-8", newline="\n") as f:
+                    f.write(mermaid)
+                    if not mermaid.endswith("\n"):
+                        f.write("\n")
+                show_warnings(warnings, is_json=False)
+                console.print(f"[bold green][OK] Mermaid diagram written to:[/bold green] [cyan]{output}[/cyan]")
+            except OSError as exc:
+                raise DocumentError(f"Could not write to {output}: {exc}") from exc
+            return
         show_warnings(warnings, is_json=False)
-        console.print(generate_document_map_mermaid(doc_map))
+        console.print(mermaid)
     else:
+        if output is not None:
+            try:
+                lines = []
+                lines.append(f"Document Map: {doc_map.document}")
+                for s in doc_map.sections:
+                    lines.append(f"- [{s.id}] {s.title} - {s.summary}")
+                payload = "\n".join(lines) + "\n"
+                with open(output, "w", encoding="utf-8") as f:
+                    f.write(payload)
+                show_warnings(warnings, is_json=False)
+                console.print(f"[bold green][OK] Document map written to:[/bold green] [cyan]{output}[/cyan]")
+            except OSError as exc:
+                raise DocumentError(f"Could not write to {output}: {exc}") from exc
+            return
         show_warnings(warnings, is_json=False)
         render_document_map_text(doc_map)
 
@@ -1145,8 +1241,14 @@ def drill(
         )
 
     console.print(
-        f"[bold cyan]DRILL: {parsed.file_name}[/bold cyan] [dim]- {len(cards)} cards. "
-        "Type 'q' at any prompt to stop.[/dim]"
+        Panel(
+            f"[bold white]{parsed.file_name}[/bold white]\n"
+            f"[dim]{len(cards)} cards  •  Enter = reveal   s = skip   q = quit[/dim]",
+            title="[bold cyan]Flashcard Drill[/bold cyan]",
+            border_style="cyan",
+            width=PANEL_WIDTH,
+            padding=(0, 2),
+        )
     )
 
     hits = 0
@@ -1155,17 +1257,23 @@ def drill(
     quit_early = False
 
     for idx, (front, back) in enumerate(cards, start=1):
+        done = idx - 1
+        progress = "█" * round(20 * done / len(cards)) + "░" * (20 - round(20 * done / len(cards)))
         console.print()
         console.print(
             Panel(
-                Text(front),
-                title=f"Card {idx}/{len(cards)}",
-                border_style="cyan",
-                expand=False,
+                Text(front, style="bold"),
+                title=f"[bold yellow]Question {idx} of {len(cards)}[/bold yellow]",
+                title_align="left",
+                subtitle=f"[dim]{progress}[/dim]",
+                subtitle_align="right",
+                border_style="yellow",
+                width=PANEL_WIDTH,
+                padding=(1, 2),
             )
         )
         try:
-            action = Prompt.ask("[dim]Enter = reveal answer, s = skip, q = quit[/dim]", default="")
+            action = Prompt.ask("[dim]Press Enter to reveal  (s = skip, q = quit)[/dim]", default="", show_default=False)
         except (EOFError, KeyboardInterrupt):
             console.print()
             break
@@ -1180,13 +1288,20 @@ def drill(
         console.print(
             Panel(
                 Text(back, style="green"),
-                title="Answer",
+                title="[bold green]Answer[/bold green]",
+                title_align="left",
                 border_style="green",
-                expand=False,
+                width=PANEL_WIDTH,
+                padding=(1, 2),
             )
         )
         try:
-            grade = Prompt.ask("[bold]Did you recall it?[/bold]", choices=["h", "m"], default="h")
+            grade = Prompt.ask(
+                "[bold]Did you get it?[/bold] [dim](h = hit, m = miss)[/dim]",
+                choices=["h", "m"],
+                default="h",
+                show_choices=False,
+            )
         except (EOFError, KeyboardInterrupt):
             console.print()
             break
@@ -1199,7 +1314,11 @@ def drill(
     score = (100.0 * hits / graded) if graded else 0.0
 
     score_color = "green" if score >= 80 else "yellow" if score >= 50 else "red"
-    score_line = f"[bold {score_color}]{score:.0f}%[/bold {score_color}]" if graded else "[dim]no cards graded[/dim]"
+    filled = round(30 * score / 100) if graded else 0
+    bar = f"[{score_color}]{'█' * filled}[/{score_color}][dim]{'░' * (30 - filled)}[/dim]"
+    score_line = (
+        f"{bar}  [bold {score_color}]{score:.0f}%[/bold {score_color}]" if graded else "[dim]no cards graded[/dim]"
+    )
     body = (
         f"[dim]Cards:[/dim] {len(cards)}    "
         f"[dim]Graded:[/dim] {graded}    "
@@ -1215,8 +1334,8 @@ def drill(
         Panel(
             body,
             title="[bold cyan]Drill Summary[/bold cyan]",
-            border_style="cyan",
-            expand=False,
+            border_style=score_color if graded else "cyan",
+            width=PANEL_WIDTH,
             padding=(0, 2),
         )
     )
@@ -1272,7 +1391,7 @@ def export(
         return
 
     show_warnings(warnings, is_json=False)
-    console.print(f"[bold green]✓ Study guide exported successfully to:[/bold green] [cyan]{target_path}[/cyan]")
+    console.print(f"[bold green][OK] Study guide exported successfully to:[/bold green] [cyan]{target_path}[/cyan]")
 
 
 @app.command()
@@ -1299,9 +1418,11 @@ def anki(
             context=context,
         )
 
-    # Without --output the deck itself is stdout, so every status line must
-    # stay off stdout (spinner off, warnings to stderr, keyless note off).
-    stdout_clean = output is None
+    # When the deck itself is the stdout payload (no --output and stdout is a
+    # pipe or redirect) every status line must stay off stdout: spinner off,
+    # warnings to stderr, keyless note off. On an interactive terminal there is
+    # no pipe to protect, so a readable card preview is shown instead.
+    stdout_clean = output is None and not sys.stdout.isatty()
 
     try:
         config.validate_for_command()
@@ -1345,11 +1466,7 @@ def anki(
         return
 
     show_warnings(warnings, is_json=False)
-    console.print(
-        f"[bold green]✓ Anki deck exported:[/bold green] [cyan]{output}[/cyan] "
-        f"[dim]({len(rows)} cards, {fmt.upper()})[/dim]"
-    )
-    console.print("[dim]Import via Anki: File > Import, choose the file, separator = Tab (or Comma for CSV).[/dim]")
+    render_anki_preview(rows, document=parsed.file_name, fmt=fmt, output=output)
 
 
 @app.command()

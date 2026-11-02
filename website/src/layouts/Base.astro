@@ -1,0 +1,85 @@
+---
+interface Props {
+  title: string;
+  description: string;
+}
+const { title, description } = Astro.props;
+const base = import.meta.env.BASE_URL.replace(/\/$/, '');
+---
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="description" content={description} />
+    <link rel="icon" href={`${base}/logo.png`} />
+    <title>{title}</title>
+  </head>
+  <body>
+    <header class="top">
+      <a class="brand" href={`${base}/`}>
+        <img src={`${base}/logo.png`} alt="" width="32" height="32" />
+        <span>DocPulse</span>
+      </a>
+      <nav>
+        <a href="#features">Features</a>
+        <a href="#quickstart">Quickstart</a>
+        <a href="#updates">What's new</a>
+        <a href="https://github.com/ESAditya1729/DocPulse-AI">GitHub</a>
+      </nav>
+    </header>
+    <slot />
+    <footer>
+      <p>DocPulse is MIT licensed. <a href="https://github.com/ESAditya1729/DocPulse-AI">Source on GitHub</a></p>
+    </footer>
+  </body>
+</html>
+
+<style is:global>
+  :root {
+    --bg: #ffffff;
+    --surface: #f6f8fa;
+    --border: #d8dee4;
+    --text: #1f2328;
+    --muted: #57606a;
+    --accent: #0b6bcb;
+    --code-bg: #0d1117;
+    --code-text: #e6edf3;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #0d1117;
+      --surface: #161b22;
+      --border: #30363d;
+      --text: #e6edf3;
+      --muted: #9198a1;
+      --accent: #58a6ff;
+      --code-bg: #010409;
+    }
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--text);
+    font: 16px/1.6 -apple-system, "Segoe UI", system-ui, sans-serif;
+  }
+  a { color: var(--accent); }
+  code, pre { font-family: ui-monospace, "Cascadia Code", Consolas, monospace; }
+  .top {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 12px;
+    max-width: 960px;
+    margin: 0 auto;
+    padding: 16px 24px;
+  }
+  .brand { display: flex; align-items: center; gap: 10px; color: var(--text); font-weight: 600; text-decoration: none; }
+  .top nav { display: flex; gap: 20px; flex-wrap: wrap; }
+  .top nav a { color: var(--muted); text-decoration: none; font-size: 14px; }
+  .top nav a:hover { color: var(--accent); }
+  main { max-width: 960px; margin: 0 auto; padding: 0 24px 48px; }
+  footer { border-top: 1px solid var(--border); text-align: center; color: var(--muted); font-size: 14px; padding: 24px; }
+</style>
