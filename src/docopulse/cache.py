@@ -12,7 +12,7 @@ from pathlib import Path
 from typing import Any, NamedTuple
 
 from docopulse.config import Config
-from docopulse.llm import ICAGatewayClient, LLMResponse
+from docopulse.llm import LLMClient, LLMResponse
 
 DEFAULT_CACHE_DIR = Path.home() / ".docopulse" / "cache"
 
@@ -38,6 +38,8 @@ def get_cache_dir() -> Path:
 def _cache_key(config: Config, system_prompt: str | None, messages: list[dict]) -> str:
     payload = json.dumps(
         {
+            "provider": config.provider,
+            "token_parameter": config.token_parameter,
             "endpoint_url": config.endpoint_url,
             "namespace": config.namespace,
             "model_id": config.model_id,
@@ -102,7 +104,7 @@ def _to_outcome(response: LLMResponse, *, was_cached: bool) -> LLMOutcome:
 
 
 def get_cached_or_generate(
-    client: ICAGatewayClient,
+    client: LLMClient,
     config: Config,
     *,
     system_prompt: str | None,

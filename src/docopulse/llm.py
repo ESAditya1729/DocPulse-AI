@@ -1,10 +1,10 @@
-"""IBM ICA Gateway LLM Client."""
+"""Provider-neutral LLM contract and Chat Completions backend adapters."""
 
 import json
 import random
 import time
 from collections.abc import Callable
-from typing import Any
+from typing import Any, Protocol
 
 import httpx
 from pydantic import BaseModel
@@ -31,6 +31,10 @@ _MODEL_ERROR_MARKERS = (
     "unsupported",
     "not available",
 )
+
+
+class EndpointNotFoundError(ConfigError):
+    """A route-shaped 404, distinct from authentication and missing-model errors."""
 
 
 class LLMMessage(BaseModel):
@@ -123,8 +127,27 @@ def _extract_models(data: Any) -> list[dict[str, Any]]:
     return models
 
 
-class ICAGatewayClient:
-    """Client for interacting with the IBM ICA Gateway."""
+RetryCallback = Callable[[int, int, float, DocoPulseError], None]
+
+
+class LLMClient(Protocol):
+    """Backend-independent interface used by commands and caching."""
+
+    def list_models(self) -> list[dict[str, Any]]: ...
+    def check_health(self) -> dict[str, Any]: ...
+    def probe_chat(self) -> dict[str, Any]: ...
+    def chat_complete(
+        self,
+        messages: list[dict[str, str]],
+        system_prompt: str | None = None,
+        temperature: float | None = None,
+        max_tokens: int | None = None,
+        on_chunk: Callable[[str], None] | None = None,
+    ) -> LLMResponse: ...
+
+
+class ChatCompletionsClient:
+    """Shared HTTP transport; adapters choose URL and generation conventions."""
 
     def __init__(self, config: Config, on_retry: Callable[[int, int, float, DocoPulseError], None] | None = None):
         self.config = config
@@ -137,6 +160,21 @@ class ICAGatewayClient:
         }
         if config.api_key:
             self.headers["Authorization"] = f"Bearer {config.api_key}"
+
+    @property
+    def api_base_url(self) -> str:
+        return self.base_url
+
+    def _url(self, resource: str) -> str:
+        return f"{self.api_base_url}/{resource}"
+
+    def _generation_settings(self, temperature: float | None, max_tokens: int | None) -> dict[str, Any]:
+        settings: dict[str, Any] = {}
+        temp = self.config.temperature if temperature is None else temperature
+        if temp is not None:
+            settings["temperature"] = temp
+        settings[self.config.token_parameter] = self.config.max_tokens if max_tokens is None else max_tokens
+        return settings
 
     # --- internals ---------------------------------------------------------
 
@@ -172,18 +210,15 @@ class ICAGatewayClient:
                 hint="Re-run 'docopulse init' to re-enter the key, or update DOCOPULSE_API_KEY.",
             )
         detail = self._error_detail(resp)
+        scope = f"namespace '{self.namespace}'" if self.config.provider == "ica" else "the configured API base"
         if _looks_like_model_error(detail):
             return ConfigError(
-                f"Gateway rejected model '{self.config.model_id}' for namespace "
-                f"'{self.namespace}' (HTTP {resp.status_code}): {detail}",
-                hint=(
-                    "The configured model may not be available under this namespace. Run "
-                    "'docopulse init' to pick one from the gateway's list, or set DOCOPULSE_MODEL_ID."
-                ),
+                f"Gateway rejected model '{self.config.model_id}' for {scope} (HTTP {resp.status_code}): {detail}",
+                hint="Check model access with 'docopulse init', or set DOCOPULSE_MODEL_ID.",
             )
         if resp.status_code == 404:
-            return ConfigError(
-                f"Gateway returned 404 for {url} - the endpoint URL or namespace '{self.namespace}' is wrong.",
+            return EndpointNotFoundError(
+                f"Gateway returned 404 for {url} - check the endpoint URL and {scope}.",
                 hint=SETUP_HINT,
             )
         return LLMError(f"Gateway returned HTTP {resp.status_code} for {url}: {detail}")
@@ -254,6 +289,7 @@ class ICAGatewayClient:
 
         for attempt in range(1, attempts + 1):
             retry_after: float | None = None
+            emitted = False
             try:
                 with client.stream(
                     "POST",
@@ -284,22 +320,39 @@ class ICAGatewayClient:
                                     break
                                 try:
                                     chunk_json = json.loads(data_str)
-                                except json.JSONDecodeError:
-                                    continue
+                                except json.JSONDecodeError as exc:
+                                    raise LLMError("Gateway returned malformed JSON in the response stream.") from exc
+                                if not isinstance(chunk_json, dict):
+                                    raise LLMError("Gateway returned an invalid response stream event.")
+                                if chunk_json.get("error"):
+                                    raise LLMError("Gateway reported an error in the response stream.")
                                 model_id = chunk_json.get("model") or model_id
                                 if "usage" in chunk_json and isinstance(chunk_json["usage"], dict):
                                     usage = chunk_json["usage"]
                                 choices = chunk_json.get("choices")
                                 if isinstance(choices, list) and choices:
                                     choice = choices[0]
+                                    if not isinstance(choice, dict):
+                                        raise LLMError("Gateway returned an invalid stream choice.")
                                     delta = choice.get("delta") or choice.get("message") or {}
+                                    if not isinstance(delta, dict):
+                                        raise LLMError("Gateway returned an invalid stream delta.")
+                                    if delta.get("refusal") or choice.get("finish_reason") == "content_filter":
+                                        raise LLMError("The selected model refused or filtered this request.")
                                     content_piece = delta.get("content") or ""
+                                    if not isinstance(content_piece, str):
+                                        raise LLMError("Gateway returned non-text stream content.")
                                     if content_piece:
                                         collected.append(content_piece)
+                                        emitted = True
                                         on_chunk(content_piece)
                                     if choice.get("finish_reason"):
                                         finish_reason = choice.get("finish_reason")
 
+                        if finish_reason is None:
+                            raise LLMError("Gateway stream ended without a finish reason; the response may be incomplete.")
+                        if not "".join(collected).strip():
+                            raise LLMError("Gateway stream contained no message content.")
                         return LLMResponse(
                             content="".join(collected),
                             model=model_id,
@@ -319,6 +372,8 @@ class ICAGatewayClient:
                     hint="Verify the endpoint URL with 'docopulse init' and check your network or proxy settings.",
                 )
 
+            if emitted:
+                raise LLMError("Gateway stream was interrupted after partial output; not retrying to avoid duplicate text.")
             if attempt == attempts:
                 raise error
 
@@ -334,7 +389,7 @@ class ICAGatewayClient:
 
     def list_models(self) -> list[dict[str, Any]]:
         """Fetch available models/assistants/agents under current namespace."""
-        url = f"{self.base_url}/{self.namespace}/models"
+        url = self._url("models")
         client = get_shared_client()
         try:
             resp = client.get(url, headers=self.headers, timeout=httpx.Timeout(10.0))
@@ -347,87 +402,31 @@ class ICAGatewayClient:
             ) from exc
         if resp.is_error:
             raise self._http_error(resp)
-        return _extract_models(resp.json())
+        try:
+            return _extract_models(resp.json())
+        except ValueError as exc:
+            raise LLMError(f"Gateway returned a non-JSON model list from {url}.") from exc
 
     def check_health(self) -> dict[str, Any]:
-        """Perform a connection and health-check verification using OpenAPI namespace."""
-        # 1. Try listing models under chosen namespace (e.g. /chat-models/models or friendly alias /chat-models)
-        candidate_urls = [
-            f"{self.base_url}/{self.namespace}/models",
-            f"{self.base_url}/{self.namespace}",
-        ]
-
-        last_error_detail = ""
-        client = get_shared_client()
-        for url in candidate_urls:
-            try:
-                resp = client.get(url, headers=self.headers, timeout=httpx.Timeout(10.0))
-            except httpx.TimeoutException as exc:
-                return {
-                    "status": "error",
-                    "message": f"Timed out after 10s connecting to {self.base_url}: {self._redact(str(exc))}",
-                    "code": None,
-                }
-            except httpx.RequestError as exc:
-                return {
-                    "status": "error",
-                    "message": f"Network error connecting to {self.base_url}: "
-                    f"{self._redact(f'{type(exc).__name__}: {exc}')}",
-                    "code": None,
-                }
-            except Exception as e:  # noqa: BLE001 - check_health() must never raise; it reports status instead
-                return {"status": "error", "message": self._redact(str(e)), "code": None}
-
-            if resp.status_code == 200:
-                data = resp.json()
-                models = data.get("data", []) if isinstance(data, dict) else []
-                return {
-                    "status": "ok",
-                    "endpoint": url,
-                    "code": 200,
-                    "models_count": len(models) if isinstance(models, list) else 0,
-                }
-            if resp.status_code in (401, 403):
-                return {
-                    "status": "error",
-                    "message": "Authentication failed: Invalid or unauthorized API key.",
-                    "code": resp.status_code,
-                }
-            try:
-                body = resp.json()
-                last_error_detail = body.get("detail") or body.get("message") or self._redact(resp.text[:200])
-            except (ValueError, AttributeError):
-                last_error_detail = self._redact(resp.text[:200])
-
-        # 2. If listing models returned 400 (some gateways require POST chat/completions directly), test chat endpoint
-        chat_url = f"{self.base_url}/{self.namespace}/chat/completions"
+        """Read-only discovery probe. Never generates tokens or falls back to another service."""
+        url = self._url("models")
         try:
-            resp = client.post(
-                chat_url,
-                headers=self.headers,
-                json={
-                    "model": self.config.model_id,
-                    "messages": [{"role": "user", "content": "ping"}],
-                    "max_tokens": 5,
-                },
-                timeout=httpx.Timeout(30.0),
-            )
-        except Exception as e:  # noqa: BLE001 - check_health() must never raise; it reports status instead
-            return {"status": "error", "message": self._redact(str(e)), "code": None}
-
-        if resp.status_code == 200:
-            return {"status": "ok", "endpoint": chat_url, "code": 200, "models_count": 1}
-        if resp.status_code in (401, 403):
+            models = self.list_models()
+        except ConfigError as exc:
+            # Some otherwise compatible services do not expose model discovery.
+            # Authentication and model errors must still be reported as failures.
+            unsupported = isinstance(exc, EndpointNotFoundError)
             return {
-                "status": "error",
-                "message": "Authentication failed: Invalid or unauthorized API key.",
-                "code": resp.status_code,
+                "status": "warning" if unsupported else "error",
+                "message": exc.user_message() + (
+                    " Model discovery may be unsupported; use 'docopulse init' for an optional generation test."
+                    if unsupported else ""
+                ),
+                "code": 404 if unsupported else None,
             }
-        return {
-            "status": "warning",
-            "message": f"Server returned status {resp.status_code}: {last_error_detail or self._error_detail(resp)}",
-            "code": resp.status_code,
-        }
+        except Exception as exc:  # noqa: BLE001 - diagnostics report failures instead of raising
+            return {"status": "error", "message": self._redact(str(exc)), "code": None}
+        return {"status": "ok", "endpoint": url, "code": 200, "models_count": len(models)}
 
     def probe_chat(self) -> dict[str, Any]:
         """Confirm the configured model can actually be called.
@@ -437,7 +436,7 @@ class ICAGatewayClient:
         a minimal chat request so a listed-but-unusable model is caught at setup
         instead of on the first analysis command.
         """
-        url = f"{self.base_url}/{self.namespace}/chat/completions"
+        url = self._url("chat/completions")
         client = get_shared_client()
         try:
             resp = client.post(
@@ -445,16 +444,17 @@ class ICAGatewayClient:
                 headers=self.headers,
                 json={
                     "model": self.config.model_id,
-                    "messages": [{"role": "user", "content": "ping"}],
-                    "max_tokens": 5,
+                    "messages": [{"role": "user", "content": "Reply with OK."}],
+                    **self._generation_settings(None, self.config.max_tokens),
                 },
-                timeout=httpx.Timeout(30.0),
+                timeout=self._request_timeout(),
             )
+            if resp.is_error:
+                return {"status": "error", "message": self._http_error(resp).user_message()}
+            self._parse_response(resp, url)
         except Exception as exc:  # noqa: BLE001 - a failed probe is reported, never raised
             return {"status": "error", "message": self._redact(f"{type(exc).__name__}: {exc}")}
-        if resp.status_code == 200:
-            return {"status": "ok", "message": "model responded to a test call."}
-        return {"status": "error", "message": self._http_error(resp).user_message()}
+        return {"status": "ok", "message": "model responded to a test call."}
 
     def chat_complete(
         self,
@@ -475,21 +475,15 @@ class ICAGatewayClient:
             "messages": req_messages,
         }
 
-        # Only send temperature if it differs from 0.2 (LiteLLM proxy rejects an explicit
-        # default temperature on some reasoning / strict models)
-        temp_val = temperature if temperature is not None else self.config.temperature
-        if temp_val is not None and temp_val != 0.2:
-            payload["temperature"] = temp_val
+        payload.update(self._generation_settings(temperature, max_tokens))
 
-        tokens_val = max_tokens if max_tokens is not None else self.config.max_tokens
-        if tokens_val is not None:
-            payload["max_tokens"] = tokens_val
-
-        endpoint = f"{self.base_url}/{self.namespace}/chat/completions"
+        endpoint = self._url("chat/completions")
         if on_chunk is not None:
             return self._stream_with_retries(endpoint, payload, on_chunk)
         resp = self._post_with_retries(endpoint, payload)
+        return self._parse_response(resp, endpoint)
 
+    def _parse_response(self, resp: httpx.Response, endpoint: str) -> LLMResponse:
         try:
             data = resp.json()
         except ValueError as exc:
@@ -502,7 +496,9 @@ class ICAGatewayClient:
         first = choices[0] if isinstance(choices[0], dict) else {}
         message = first.get("message") if isinstance(first.get("message"), dict) else {}
         content = message.get("content")
-        if content is None:
+        if message.get("refusal") or first.get("finish_reason") == "content_filter":
+            raise LLMError("The selected model refused or filtered this request; no alternative provider was contacted.")
+        if not isinstance(content, str) or not content.strip():
             raise LLMError(f"Gateway response from {endpoint} contained no message content.")
 
         usage = data.get("usage") if isinstance(data, dict) else None
@@ -512,3 +508,33 @@ class ICAGatewayClient:
             usage=usage if isinstance(usage, dict) else None,
             finish_reason=first.get("finish_reason"),
         )
+
+
+class ICAGatewayClient(ChatCompletionsClient):
+    """IBM ICA adapter preserving namespaced URLs and legacy temperature behavior."""
+
+    @property
+    def api_base_url(self) -> str:
+        return f"{self.base_url}/{self.namespace}" if self.namespace else self.base_url
+
+    def _generation_settings(self, temperature: float | None, max_tokens: int | None) -> dict[str, Any]:
+        settings = super()._generation_settings(temperature, max_tokens)
+        if settings.get("temperature") == 0.2:
+            settings.pop("temperature")
+        return settings
+
+
+class OpenAICompatibleClient(ChatCompletionsClient):
+    """Chat Completions adapter; endpoint_url already includes the API version/path.
+
+    This is not an OpenCode agent/server adapter, nor a Responses/Messages adapter.
+    """
+
+
+def create_client(config: Config, on_retry: RetryCallback | None = None) -> LLMClient:
+    """Select exactly one configured backend; never infer a provider or fail over."""
+    if config.provider == "ica":
+        return ICAGatewayClient(config, on_retry=on_retry)
+    if config.provider == "openai-compatible":
+        return OpenAICompatibleClient(config, on_retry=on_retry)
+    raise ConfigError("Unsupported provider. Choose 'ica' or 'openai-compatible'.", hint=SETUP_HINT)
