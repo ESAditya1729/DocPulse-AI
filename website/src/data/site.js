@@ -1,6 +1,11 @@
 // Add new entries at the TOP. The "What's new" section on the site renders this list in order.
 export const updates = [
   {
+    date: '2026-12-14',
+    title: 'Choose ICA or an OpenAI-compatible backend',
+    body: 'Connect to IBM ICA or a hosted or local Chat Completions API. Existing ICA configs still work without changes. `docopulse init` lets you choose a backend and opt into a generation test; `docopulse doctor` checks model discovery without generating text.',
+  },
+  {
     date: '2026-12-02',
     title: 'Renamed to DocoPulse',
     body: 'The project is now DocoPulse. The CLI command is `docopulse`, the Python package is `docopulse`, environment variables use the `DOCOPULSE_*` prefix and local config and cache live in `~/.docopulse/`. Re-run `docopulse init` to recreate your config.',
@@ -65,8 +70,8 @@ export const featureGroups = [
   {
     name: 'Maintain',
     items: [
-      ['docopulse init', 'Interactive gateway setup with a live model check.'],
-      ['docopulse doctor', 'Diagnose config, API key, cache, PDF parser and connectivity.'],
+      ['docopulse init', 'Choose ICA or an OpenAI-compatible backend, with an optional generation test.'],
+      ['docopulse doctor', 'Check config, API key presence, cache, PDF parser and model discovery without generating text.'],
       ['docopulse cache', 'Inspect or clear the local response cache.'],
     ],
   },
