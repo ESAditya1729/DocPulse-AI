@@ -26,7 +26,7 @@ const stats = [
 const steps = [
   ['Parse', 'PDF, Markdown or text is normalized into a clean, sectioned document.'],
   ['Chunk', 'Large documents are split and condensed with map-reduce so nothing is silently dropped.'],
-  ['Analyze', 'Specialized analyzers return typed results: concepts, prerequisites, equations and more.'],
+  ['Analyze', 'Specialized analyzers use the selected backend to extract concepts, prerequisites, equations and more.'],
   ['Render', 'Read it in a rich terminal UI, pipe it as JSON, or export a Mermaid diagram or Anki deck.'],
 ];
 
@@ -45,7 +45,7 @@ docopulse init`;
 ---
 <Base
   title="DocoPulse — structured document intelligence for the terminal"
-  description="DocoPulse is a CLI that turns papers and docs into concepts, prerequisites, equations, study guides and grounded answers."
+  description="DocoPulse turns papers into concepts, study guides and grounded answers in your terminal using IBM ICA or an OpenAI-compatible Chat Completions backend."
 >
   <main>
     <!-- ================= HERO ================= -->
@@ -54,7 +54,7 @@ docopulse init`;
         <p class="pill"><span class="dot"></span> Open source CLI · MIT</p>
         <h1>Read documents <span class="grad-text">the&nbsp;structured&nbsp;way.</span></h1>
         <p class="lede">
-          DocoPulse turns papers and docs into <strong>concepts</strong>, <strong>prerequisites</strong>, <strong>equations</strong> and <strong>grounded, verified answers</strong> — right in your terminal.
+          DocoPulse turns papers into <strong>concepts</strong>, <strong>prerequisites</strong>, <strong>equations</strong> and <strong>answers with locally checked citations</strong>. Use IBM ICA or a hosted or local OpenAI-compatible Chat Completions backend.
         </p>
         <div class="cta">
           <a class="btn primary" href="#quickstart">Get started</a>
@@ -171,7 +171,7 @@ docopulse init`;
     <section id="quickstart">
       <p class="eyebrow">Quickstart</p>
       <h2 class="section-title">Up and running in a minute</h2>
-      <p class="section-sub">Requires Python 3.12+ and access to an IBM ICA Gateway endpoint.</p>
+      <p class="section-sub">Requires Python 3.12+ and access to an IBM ICA Gateway or a hosted or local backend that implements OpenAI-compatible Chat Completions. No extra dependencies are required for either backend.</p>
 
       <div class="codeblock">
         <div class="code-head">
@@ -180,6 +180,13 @@ docopulse init`;
         </div>
         <pre><code>{installCmd}</code></pre>
       </div>
+
+      <p class="section-sub">
+        In setup, select <code>ica</code> and enter the gateway root and namespace, or select <code>openai-compatible</code> and enter the full API base (such as <code>https://api.example.com/v1</code>) without a namespace. Enter a model ID your backend exposes and a Bearer key if required. A local server can use keyless HTTP.
+      </p>
+      <p class="section-sub">
+        Setup saves your config before offering a generation test. The test can incur charges and runs only if you confirm. Use <code>--skip-check</code> to skip it or <code>--provider</code> to preselect a backend.
+      </p>
 
       <div class="codeblock">
         <div class="code-head">
@@ -192,7 +199,21 @@ docopulse ask paper.pdf "Why is the attention score scaled?" --citations</code><
       </div>
 
       <p class="section-sub">
-        Run <code>docopulse doctor</code> any time to verify your setup. The full CLI reference is in the <a href={`${repo}#readme`}>README</a>.
+        <code>docopulse doctor</code> checks model discovery without sending a generation request. If discovery is unavailable, enter a known model ID in <code>docopulse init</code> and opt into the generation test. See the <a href={`${repo}#configuration`}>configuration guide</a> for Bash and PowerShell examples, or the <a href={`${repo}#readme`}>README</a> for the full CLI reference.
+      </p>
+    </section>
+
+    <!-- ================= BACKEND FAQ ================= -->
+    <section id="backend-faq">
+      <p class="eyebrow">Backend FAQ</p>
+      <h2 class="section-title">Choosing a backend</h2>
+      <h3>Will any OpenAI-compatible endpoint work?</h3>
+      <p class="section-sub">
+        DocoPulse appends <code>/chat/completions</code> and <code>/models</code> to the API base you provide. The server must support the Chat Completions request and response format DocoPulse uses; model listing alone does not prove compatibility. Check the model's supported parameters and your account's access. With a hosted backend, document text and prompts are sent to that service, even though citations are checked locally.
+      </p>
+      <h3>Can I use OpenCode?</h3>
+      <p class="section-sub">
+        For OpenCode's hosted gateway, select <code>openai-compatible</code> and use the Chat Completions base in the <a href="https://opencode.ai/docs/zen/">OpenCode Zen docs</a> (currently <code class="api-base">https://opencode.ai/inference/openai/v1</code>) with a Bearer API key. Check the current base, model ID and access rules. Eligible paid or Go models are available to external clients; the free tier is restricted to OpenCode. The <code>opencode serve</code> agent server is not supported.
       </p>
     </section>
 
@@ -273,6 +294,7 @@ docopulse ask paper.pdf "Why is the attention score scaled?" --citations</code><
 
   code { font-size: 0.9em; }
   p code, li code { white-space: nowrap; padding: 1px 6px; border: 1px solid var(--border); border-radius: 5px; background: var(--surface-2); }
+  p code.api-base { white-space: normal; overflow-wrap: anywhere; }
 
   /* ---------- steps ---------- */
   .steps { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(4, 1fr); gap: 16px; counter-reset: s; }

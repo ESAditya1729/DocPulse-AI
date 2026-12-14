@@ -27,7 +27,7 @@ from docopulse.analyzers import (
     parse_study_response,
 )
 from docopulse.cache import LLMOutcome, get_cache_dir, get_cached_or_generate
-from docopulse.config import Config, get_config_path, load_config, save_config
+from docopulse.config import SETUP_HINT, Config, get_config_path, load_config, save_config
 from docopulse.errors import (
     EXIT_GATEWAY,
     EXIT_INTERNAL,
@@ -39,7 +39,7 @@ from docopulse.errors import (
     EmptyResultError,
     UsageError,
 )
-from docopulse.llm import ICAGatewayClient
+from docopulse.llm import LLMClient, create_client
 from docopulse.longdoc import prepare_content
 from docopulse.models import ParsedDocument
 from docopulse.parsers import parse_document
@@ -116,7 +116,7 @@ def options(ctx: typer.Context) -> AppContext:
     return ctx.obj if isinstance(ctx.obj, AppContext) else AppContext()
 
 
-def make_client(config: Config, opts: AppContext, is_json: bool) -> ICAGatewayClient:
+def make_client(config: Config, opts: AppContext, is_json: bool) -> LLMClient:
     """Build a gateway client, announcing retries unless output must stay clean.
 
     `is_json` doubles as "stdout must stay machine-readable": the keyless note
@@ -130,13 +130,13 @@ def make_client(config: Config, opts: AppContext, is_json: bool) -> ICAGatewayCl
         )
 
     if is_json or opts.debug:
-        return ICAGatewayClient(config)
+        return create_client(config)
 
     def on_retry(attempt: int, attempts: int, delay: float, error: DocoPulseError) -> None:
         reason = error.message.splitlines()[0]
         console.print(f"[dim]Retrying ({attempt}/{attempts}) in {delay:.1f}s - {reason}[/dim]")
 
-    return ICAGatewayClient(config, on_retry=on_retry)
+    return create_client(config, on_retry=on_retry)
 
 
 def fail(
@@ -205,7 +205,7 @@ def truncation_warning(config: Config) -> str:
     )
 
 
-def chunk_mapper(client: ICAGatewayClient, config: Config, no_cache: bool) -> Callable[[str, int, int], str]:
+def chunk_mapper(client: LLMClient, config: Config, no_cache: bool) -> Callable[[str, int, int], str]:
     """Build the per-chunk condensation callback used for large documents."""
 
     def map_chunk(chunk: str, index: int, total: int) -> str:
@@ -230,7 +230,7 @@ def load_document(doc: Path, opts: AppContext, is_json: bool) -> ParsedDocument:
 
 
 def generate_from_document(
-    client: ICAGatewayClient,
+    client: LLMClient,
     config: Config,
     source_text: str,
     build_prompt: Callable[[str], str],
@@ -316,41 +316,58 @@ def main(
 
 
 @app.command()
-def init():
-    """Interactive connection setup & health-check verification for IBM ICA Gateway."""
-    console.print(
-        Panel.fit(
-            "[bold cyan]DocoPulse Initialization & ICA Gateway Setup[/bold cyan]\n"
-            "Configure your endpoint URL and credentials to connect to IBM ICA Gateway.",
-            border_style="cyan",
-        )
+def init(
+    ctx: typer.Context,
+    provider: str | None = typer.Option(None, "--provider", help="Backend: ica or openai-compatible"),
+    skip_check: bool = typer.Option(False, "--skip-check", help="Skip the optional, potentially billable generation test"),
+):
+    """Configure IBM ICA or an OpenAI-compatible Chat Completions backend."""
+    console.print(Panel.fit(
+        "[bold cyan]DocoPulse Backend Setup[/bold cyan]\n"
+        "Choose where document prompts are sent. No automatic cross-provider fallback.", border_style="cyan",
+    ))
+    try:
+        current_config = load_config()
+    except ConfigError:
+        current_config = Config()
+    selected = provider or Prompt.ask(
+        "Backend provider", choices=["ica", "openai-compatible"], default=current_config.provider,
     )
-
-    current_config = load_config()
-
+    if selected not in ("ica", "openai-compatible"):
+        fail(ConfigError("Unsupported provider. Choose ica or openai-compatible.", hint=SETUP_HINT),
+             is_json=False, opts=options(ctx))
+    switching = selected != current_config.provider
+    defaults = Config(provider=selected) if switching else current_config
+    if switching:
+        console.print("[yellow]Switching backend: previous endpoint, API key, and model will not be reused.[/yellow]")
+    if selected == "openai-compatible":
+        console.print("Enter the complete API base, including /v1 if required; not the /chat/completions URL.")
     endpoint_url = Prompt.ask(
-        "Enter IBM ICA Gateway Endpoint URL",
-        default=current_config.endpoint_url,
-    )
+        "Enter IBM ICA Gateway Endpoint URL" if selected == "ica" else "Enter OpenAI-compatible API Base URL",
+        default=defaults.endpoint_url,
+    ).strip()
+    endpoint_changed = endpoint_url.rstrip("/") != defaults.endpoint_url.rstrip("/")
+    if endpoint_changed and defaults.api_key:
+        console.print("[yellow]Endpoint changed: re-enter a key for this destination; the old key will not be reused.[/yellow]")
     api_key = Prompt.ask(
-        "Enter IBM ICA Developer API Key",
-        default=current_config.api_key or "",
-        password=True,
-    )
-    namespace = Prompt.ask(
-        "Enter ICA Namespace (chat-models, assistants, agents, digital-workforce)",
-        default=current_config.namespace,
-        choices=["chat-models", "assistants", "agents", "digital-workforce"],
-    )
-
-    temp_client = ICAGatewayClient(
-        Config(
-            endpoint_url=endpoint_url.strip(),
-            api_key=api_key.strip(),
-            namespace=namespace.strip(),
-            model_id="",
-        )
-    )
+        "Enter API Key (blank keeps existing key, if any; '-' to clear)",
+        default="" if endpoint_changed else defaults.api_key, password=True, show_default=False,
+    ).strip()
+    if api_key == "-":
+        api_key = ""
+    namespace = defaults.namespace
+    if selected == "ica":
+        namespace = Prompt.ask(
+            "Enter ICA Namespace (chat-models, assistants, agents, digital-workforce)",
+            default=defaults.namespace, choices=["chat-models", "assistants", "agents", "digital-workforce"],
+        ).strip()
+    # Validate before sending even a discovery request to the entered destination.
+    temp_config = defaults.model_copy(update={"endpoint_url": endpoint_url, "api_key": api_key, "namespace": namespace})
+    try:
+        temp_config.model_copy(update={"model_id": "discovery"}).validate_for_command()
+    except ConfigError as exc:
+        fail(exc, is_json=False, opts=options(ctx))
+    temp_client = create_client(temp_config)
     discovery_error: str | None = None
     try:
         discovered_models = temp_client.list_models()
@@ -360,9 +377,9 @@ def init():
 
     valid_model_ids = {m.get("id") or m.get("name") for m in discovered_models if isinstance(m, dict)} - {None}
 
-    default_model = current_config.model_id
+    default_model = defaults.model_id
     if discovered_models:
-        console.print(f"[cyan]Available models/assistants under '{namespace}':[/cyan]")
+        console.print("[cyan]Available models from the selected backend:[/cyan]")
         for m in discovered_models[:15]:
             m_id = m.get("id") or m.get("name") if isinstance(m, dict) else str(m)
             console.print(f"  • [bold]{m_id}[/bold]")
@@ -374,55 +391,58 @@ def init():
         console.print(
             f"[yellow]Warning:[/yellow] Could not list models from the gateway ({discovery_error})."
         )
-        console.print("[dim]Enter the model/worker ID manually; 'docopulse doctor' can verify it afterwards.[/dim]")
+        console.print("[dim]Enter the model ID manually; discovery is optional and does not prove model callability.[/dim]")
 
     while True:
         model_id = Prompt.ask(
             "Enter Model / Worker ID",
-            default=default_model or "ibm/granite-3-8b-instruct",
+            default=default_model or None,
         ).strip()
 
+        if not model_id:
+            console.print("[yellow]A model ID is required.[/yellow]")
+            continue
         if valid_model_ids and model_id not in valid_model_ids:
             console.print(
-                f"[yellow]Warning:[/yellow] '{model_id}' wasn't in the models discovered for namespace "
-                f"'{namespace}' - it may belong to a different namespace or be mistyped."
+                f"[yellow]Warning:[/yellow] '{model_id}' wasn't in the models discovered for this backend; "
+                "check the ID and your access permissions."
             )
             if Confirm.ask("Use it anyway?", default=False):
                 break
         else:
             break
 
-    new_config = current_config.model_copy(
-        update={
-            "endpoint_url": endpoint_url.strip(),
-            "api_key": api_key.strip(),
-            "namespace": namespace.strip(),
-            "model_id": model_id.strip(),
-        }
-    )
+    new_config = temp_config.model_copy(update={"model_id": model_id})
+    new_config.validate_for_command()
 
     cfg_path = save_config(new_config)
     console.print(f"[green][OK][/green] Configuration saved to [bold]{cfg_path}[/bold]")
 
     with console.status("[bold green]Verifying connection & gateway health...", spinner="dots"):
-        client = ICAGatewayClient(new_config)
+        client = create_client(new_config)
         health = client.check_health()
 
     if health["status"] == "ok":
         models_info = f" ({health.get('models_count', 0)} items available)" if "models_count" in health else ""
         console.print(f"[bold green][OK] Connection successful![/bold green] Endpoint: {health.get('endpoint')}{models_info}")
-        with console.status(f"[bold green]Verifying model '{new_config.model_id}'...", spinner="dots"):
-            model_check = client.probe_chat()
-        if isinstance(model_check, dict) and model_check.get("status") == "ok":
-            console.print(f"[green][OK][/green] Model [bold]{new_config.model_id}[/bold] responded to a test call.")
-        else:
-            message = model_check.get("message") if isinstance(model_check, dict) else model_check
-            console.print(f"[yellow]! Model check:[/yellow] {message}")
+        console.print("[dim]Discovery succeeded; this does not verify the selected model can generate text.[/dim]")
     elif health["status"] == "warning":
         console.print(f"[bold yellow]! Notice:[/bold yellow] {health.get('message')}")
     else:
         console.print(f"[bold red]✗ Connection check failed:[/bold red] {health.get('message')}")
         console.print("[dim]You can still use local document parsing or re-run 'docopulse init' when ready.[/dim]")
+
+    if not skip_check and Confirm.ask("Send a test prompt to this backend? This may incur API charges", default=False):
+        with console.status(f"[bold green]Verifying model '{new_config.model_id}'...", spinner="dots"):
+            model_check = client.probe_chat()
+        if model_check.get("status") == "ok":
+            console.print(f"[green][OK][/green] Model [bold]{new_config.model_id}[/bold] responded to a test call.")
+        else:
+            console.print(f"[yellow]! Model check:[/yellow] {model_check.get('message')}")
+    else:
+        console.print("[dim]Generation test skipped; model callability has not been verified.[/dim]")
+    console.print("[dim]Environment variables override saved settings. API keys are stored in the config file; "
+                  "use environment variables if you do not want to persist a key.[/dim]")
 
 
 def _cache_entries() -> tuple[list[Path], int]:
@@ -528,16 +548,17 @@ def doctor(
     else:
         add("config file", "warn", f"not found at {config_path} (environment variables may still apply)")
 
-    config = load_config()
+    config = Config()
     config_ok = True
     try:
+        config = load_config()
         config.validate_for_command()
         redacted = config.redacted()
         add(
             "config",
             "pass",
-            f"endpoint={redacted['endpoint_url']} - namespace={redacted['namespace']} "
-            f"- model={redacted['model_id']}",
+            f"provider={config.provider} - api_base={config.api_base_url} - model={redacted['model_id']} "
+            f"- token_parameter={config.token_parameter}",
         )
     except ConfigError as exc:
         config_ok = False
@@ -567,13 +588,13 @@ def doctor(
         add("gateway", "skip", "skipped (configuration is invalid)")
     else:
         if is_json:
-            health = ICAGatewayClient(config).check_health()
+            health = create_client(config).check_health()
         else:
             with console.status("[bold cyan]Probing gateway...", spinner="dots"):
-                health = ICAGatewayClient(config).check_health()
+                health = create_client(config).check_health()
         if health["status"] == "ok":
             models_info = f", {health['models_count']} items" if "models_count" in health else ""
-            add("gateway", "pass", f"reachable: {health.get('endpoint')}{models_info}")
+            add("gateway", "pass", f"discovery reachable: {health.get('endpoint')}{models_info}; generation not tested")
         elif health["status"] == "warning":
             add("gateway", "warn", str(health.get("message")))
         else:
@@ -640,11 +661,11 @@ def analyze(
 ):
     """Analyze a document for prerequisites, core topics, and executive summary."""
     opts = options(ctx)
-    config = load_config()
     is_json = format.lower() == "json"
     context = {"document": doc.name, "command": "analyze"}
 
     try:
+        config = load_config()
         config.validate_for_command()
         client = make_client(config, opts, is_json)
         parsed = load_document(doc, opts, is_json)
@@ -727,11 +748,11 @@ def section(
 ):
     """Perform a focused, in-depth analysis on a specific section by ID."""
     opts = options(ctx)
-    config = load_config()
     is_json = format.lower() == "json"
     context = {"document": doc.name, "command": "section", "section_id": sec_id}
 
     try:
+        config = load_config()
         config.validate_for_command()
         client = make_client(config, opts, is_json)
         parsed = load_document(doc, opts, is_json)
@@ -795,11 +816,11 @@ def concepts(
 ):
     """Extract key concepts from the entire document and provide a structured concept index."""
     opts = options(ctx)
-    config = load_config()
     is_json = format.lower() == "json"
     context = {"document": doc.name, "command": "concepts"}
 
     try:
+        config = load_config()
         config.validate_for_command()
         client = make_client(config, opts, is_json)
         parsed = load_document(doc, opts, is_json)
@@ -841,11 +862,11 @@ def prerequisites(
 ):
     """Analyze prerequisite background knowledge and dependencies needed for the document."""
     opts = options(ctx)
-    config = load_config()
     is_json = format.lower() == "json"
     context = {"document": doc.name, "command": "prerequisites"}
 
     try:
+        config = load_config()
         config.validate_for_command()
         client = make_client(config, opts, is_json)
         parsed = load_document(doc, opts, is_json)
@@ -889,11 +910,11 @@ def glossary(
 ):
     """Extract an alphabetical glossary of technical terms, acronyms, and mathematical symbols."""
     opts = options(ctx)
-    config = load_config()
     is_json = format.lower() == "json"
     context = {"document": doc.name, "command": "glossary"}
 
     try:
+        config = load_config()
         config.validate_for_command()
         client = make_client(config, opts, is_json)
         parsed = load_document(doc, opts, is_json)
@@ -937,11 +958,11 @@ def equations(
 ):
     """Identify, index, and explain mathematical equations in the document."""
     opts = options(ctx)
-    config = load_config()
     is_json = format.lower() == "json"
     context = {"document": doc.name, "command": "equations"}
 
     try:
+        config = load_config()
         config.validate_for_command()
         client = make_client(config, opts, is_json)
         parsed = load_document(doc, opts, is_json)
@@ -978,11 +999,11 @@ def sources(
 ):
     """Extract external references, cited papers, and code repositories."""
     opts = options(ctx)
-    config = load_config()
     is_json = format.lower() == "json"
     context = {"document": doc.name, "command": "sources"}
 
     try:
+        config = load_config()
         config.validate_for_command()
         client = make_client(config, opts, is_json)
         parsed = load_document(doc, opts, is_json)
@@ -1025,7 +1046,6 @@ def document_map(
 ):
     """Generate a unified structural map connecting sections, concepts, prerequisites, equations, and references."""
     opts = options(ctx)
-    config = load_config()
     fmt = format.lower()
     is_json = fmt == "json"
     is_mermaid = fmt == "mermaid"
@@ -1033,6 +1053,7 @@ def document_map(
     context = {"document": doc.name, "command": "map"}
 
     try:
+        config = load_config()
         config.validate_for_command()
         client = make_client(config, opts, is_non_text)
         parsed = load_document(doc, opts, is_non_text)
@@ -1158,11 +1179,11 @@ def compare(
 ):
     """Compare two documents structurally and conceptually."""
     opts = options(ctx)
-    config = load_config()
     is_json = format.lower() == "json"
     context = {"document_a": doc1.name, "document_b": doc2.name, "command": "compare"}
 
     try:
+        config = load_config()
         config.validate_for_command()
         client = make_client(config, opts, is_json)
 
@@ -1221,11 +1242,11 @@ def study(
 ):
     """Generate interactive study material, key topics, flashcards, and self-assessment questions."""
     opts = options(ctx)
-    config = load_config()
     is_json = format.lower() == "json"
     context = {"document": doc.name, "command": "study"}
 
     try:
+        config = load_config()
         config.validate_for_command()
         client = make_client(config, opts, is_json)
         parsed = load_document(doc, opts, is_json)
@@ -1262,10 +1283,10 @@ def drill(
 ):
     """Run an interactive flashcard drill with self-grading and a score summary."""
     opts = options(ctx)
-    config = load_config()
     context = {"document": doc.name, "command": "drill"}
 
     try:
+        config = load_config()
         config.validate_for_command()
         client = make_client(config, opts, False)
         parsed = load_document(doc, opts, False)
@@ -1411,11 +1432,11 @@ def export(
 ):
     """Generate a comprehensive study guide / README from the document."""
     opts = options(ctx)
-    config = load_config()
     is_json = format.lower() == "json"
     context = {"document": doc.name, "command": "export"}
 
     try:
+        config = load_config()
         config.validate_for_command()
         client = make_client(config, opts, is_json)
         parsed = load_document(doc, opts, is_json)
@@ -1466,7 +1487,6 @@ def anki(
 ):
     """Export flashcards and quiz questions as an Anki-importable deck."""
     opts = options(ctx)
-    config = load_config()
     fmt = format.lower()
     context = {"document": doc.name, "command": "anki"}
 
@@ -1485,6 +1505,7 @@ def anki(
     stdout_clean = output is None and not sys.stdout.isatty()
 
     try:
+        config = load_config()
         config.validate_for_command()
         client = make_client(config, opts, stdout_clean)
         parsed = load_document(doc, opts, stdout_clean)
@@ -1545,11 +1566,11 @@ def ask(
 ):
     """Ask follow-up questions about a document, one-shot or interactively, with optional citations."""
     opts = options(ctx)
-    config = load_config()
     is_json = format.lower() == "json"
     context = {"document": doc.name, "command": "ask"}
 
     try:
+        config = load_config()
         config.validate_for_command()
         client = make_client(config, opts, is_json)
         parsed = load_document(doc, opts, is_json)

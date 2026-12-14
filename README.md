@@ -14,7 +14,7 @@
   <a href="https://esaditya1729.github.io/DocPulse-AI/"><strong>Website &amp; release notes</strong></a>
 </p>
 
-`docopulse` is a fast, modern CLI tool for structured document intelligence, learning, and research. Rather than treating documents as unformatted text blobs or simply asking for free-form summaries, DocoPulse decomposes documents into structured collections of **sections**, **concepts**, **prerequisites**, **equations**, **references**, and **grounded evidence** powered by LLMs through the **IBM ICA Gateway**.
+`docopulse` is a CLI for structured document intelligence, learning, and research. Rather than just producing a free-form summary, DocoPulse breaks documents into **sections**, **concepts**, **prerequisites**, **equations**, **references**, and **grounded evidence**. It uses the **IBM ICA Gateway** or a hosted or local backend that implements **OpenAI-compatible Chat Completions**.
 
 ```mermaid
 graph TD
@@ -71,7 +71,7 @@ graph TD
 ### Integrate & Maintain
 - **Standardized JSON output** — All major commands support `--format json` for automation and pipeline integration.
 - **Response caching** — Local content-addressed caching prevents redundant LLM calls. Pass `--no-cache` to force a fresh run.
-- **`docopulse doctor`** — One-shot diagnostics: checks config, API key, cache, PDF parser, and gateway connectivity, with matching exit codes for scripts.
+- **`docopulse doctor`** — Checks config, API key presence, cache, PDF parser, and model discovery without sending a generation request. Reports diagnostic exit codes for scripts.
 - **`docopulse cache`** — Inspect or wipe the local response cache.
 
 ---
@@ -94,30 +94,99 @@ pip install -e ".[dev]"
 
 ## Configuration
 
-DocoPulse connects to an **IBM ICA Gateway** endpoint. Run `docopulse init` once to configure it interactively, or set environment variables directly:
+Run `docopulse init` to choose and configure a backend, or select one with `docopulse init --provider ica` or `docopulse init --provider openai-compatible`.
+
+| Provider | What to enter as `endpoint_url` |
+|----------|---------------------------------|
+| `ica` | The IBM ICA Gateway root. DocoPulse appends `/<namespace>/chat/completions` for generation. Existing configs without a `provider` field still use ICA. |
+| `openai-compatible` | The **complete API base**, including `/v1` or another path if required (e.g. `https://api.example.com/v1`). DocoPulse appends `/chat/completions` for generation and `/models` for discovery. Do not include either route or add a namespace; `namespace` is ignored. |
+
+Configuration is saved to `~/.docopulse/config.json` unless `DOCOPULSE_CONFIG_PATH` is set. `DOCOPULSE_*` environment variables override settings in that file. For ICA only, `ICA_ENDPOINT_URL`, `ICA_API_KEY`, `ICA_NAMESPACE`, and `ICA_MODEL_ID` are accepted as legacy aliases; the corresponding `DOCOPULSE_*` variable takes precedence.
+
+When you switch providers with `init`, it resets the endpoint, key, and model prompt defaults so it doesn't automatically reuse credentials from the previous backend. Changing the endpoint within the same provider also clears the API-key prompt default; re-enter a key for the new destination. Changing `DOCOPULSE_PROVIDER` to a different provider than the saved one also discards the saved connection and model settings before applying environment overrides; supply the new endpoint and model explicitly. `ICA_*` variables never supply credentials to the compatible adapter. Environment overrides still apply after setup, so check that they belong to the intended backend. DocoPulse doesn't fall back to another provider if a request fails.
 
 | Variable | Purpose |
 |----------|---------|
-| `DOCOPULSE_ENDPOINT_URL` | IBM ICA Gateway base URL |
-| `DOCOPULSE_API_KEY` | Developer API key (optional for keyless gateways) |
-| `DOCOPULSE_NAMESPACE` | Gateway namespace (`chat-models`, `assistants`, `agents`, `digital-workforce`) |
-| `DOCOPULSE_MODEL_ID` | Model or assistant ID to use |
+| `DOCOPULSE_PROVIDER` | `ica` (default) or `openai-compatible` |
+| `DOCOPULSE_ENDPOINT_URL` | ICA Gateway root or complete OpenAI-compatible API base, as described above |
+| `DOCOPULSE_API_KEY` | Bearer API key, optional if the backend allows unauthenticated requests |
+| `DOCOPULSE_NAMESPACE` | ICA only: `chat-models`, `assistants`, `agents`, or `digital-workforce` |
+| `DOCOPULSE_MODEL_ID` | Model or assistant ID available on the selected backend |
+| `DOCOPULSE_TOKEN_PARAMETER` | Request field for the generation token limit: `max_tokens` (default) or `max_completion_tokens`. Also configurable as `token_parameter` in JSON. |
 | `DOCOPULSE_CACHE_DIR` | Override the default cache directory (`~/.docopulse/cache`) |
 | `DOCOPULSE_CONFIG_PATH` | Override the config file location (default `~/.docopulse/config.json`) |
 
-Configuration is saved to `~/.docopulse/config.json`. Environment variables take precedence over the config file. Run `docopulse doctor` at any time to verify your setup.
+In the JSON config, set `"temperature": null` to omit the request field for strict or reasoning models. This is the default for new OpenAI-compatible configurations; any non-null value is sent. ICA defaults to `0.2` and retains its legacy behavior of omitting the field when it is `0.2`.
 
-The legacy aliases `ICA_ENDPOINT_URL`, `ICA_API_KEY`, `ICA_NAMESPACE`, and `ICA_MODEL_ID` are also accepted; each `DOCOPULSE_*` variable takes precedence over its `ICA_*` counterpart.
+### OpenAI-compatible examples
+
+Replace the example API base and `<model-id>` with values from your server's documentation. These examples configure the current shell without running `init` or saving the key. Use HTTPS for hosted connections; a trusted local server can use keyless HTTP.
+
+**Hosted backend (Bash)**
+
+```bash
+export DOCOPULSE_PROVIDER=openai-compatible
+export DOCOPULSE_ENDPOINT_URL='https://api.example.com/v1'
+export DOCOPULSE_MODEL_ID='<model-id>'
+read -rsp 'API key: ' DOCOPULSE_API_KEY; printf '\n'
+export DOCOPULSE_API_KEY
+docopulse doctor
+```
+
+**Hosted backend (PowerShell)**
+
+```powershell
+$env:DOCOPULSE_PROVIDER = 'openai-compatible'
+$env:DOCOPULSE_ENDPOINT_URL = 'https://api.example.com/v1'
+$env:DOCOPULSE_MODEL_ID = '<model-id>'
+$env:DOCOPULSE_API_KEY = [System.Net.NetworkCredential]::new('', (Read-Host 'API key' -AsSecureString)).Password
+docopulse doctor
+```
+
+**Keyless local backend (Bash)**
+
+```bash
+export DOCOPULSE_PROVIDER=openai-compatible
+export DOCOPULSE_ENDPOINT_URL='http://127.0.0.1:8000/v1'
+export DOCOPULSE_MODEL_ID='<model-id>'
+export DOCOPULSE_CONFIG_PATH="$HOME/.docopulse/local-config.json"
+unset DOCOPULSE_API_KEY
+docopulse doctor
+```
+
+**Keyless local backend (PowerShell)**
+
+```powershell
+$env:DOCOPULSE_PROVIDER = 'openai-compatible'
+$env:DOCOPULSE_ENDPOINT_URL = 'http://127.0.0.1:8000/v1'
+$env:DOCOPULSE_MODEL_ID = '<model-id>'
+$env:DOCOPULSE_CONFIG_PATH = Join-Path $HOME '.docopulse/local-config.json'
+Remove-Item Env:DOCOPULSE_API_KEY -ErrorAction SilentlyContinue
+docopulse doctor
+```
+
+Use an unused or keyless config file for the local examples so a key saved in your usual config isn't sent to the local server. Alternatively, set `DOCOPULSE_API_KEY` to an empty value to override a saved key (Bash: `export DOCOPULSE_API_KEY=''`). Use a fresh shell or clear the example's overrides when you switch setups.
+
+### Backend FAQ
+
+**Does every OpenAI-compatible service work?** No. The API must implement Chat Completions with the request fields and response format DocoPulse uses. Check the server and model's accepted parameters and your account's access. Document text and prompts are sent to the configured backend; local citation verification does not make hosted generation local.
+
+**What if model discovery isn't supported?** Discovery only uses GET requests. `docopulse doctor` reports when it cannot discover models; that doesn't by itself establish whether generation works. Enter a known model ID in `docopulse init` and opt into the test prompt to check generation.
+
+**Can I use OpenCode?** For OpenCode's hosted gateway, use `openai-compatible` with the OpenAI Chat Completions API base documented in [OpenCode Zen](https://opencode.ai/docs/zen/) (currently `https://opencode.ai/inference/openai/v1`) and a Bearer API key. Verify the current base, model ID, and access rules in the official docs. External clients can use eligible paid or Go models; the free tier is restricted to OpenCode. The `opencode serve` agent server is not supported: it doesn't expose this Chat Completions interface.
 
 ---
 
 ## Quickstart & CLI Reference
 
-### 1. Initialize Gateway Connection
+### 1. Configure a backend
 ```bash
 docopulse init
+# Or select a provider up front:
+docopulse init --provider openai-compatible
 ```
-Interactive setup — enter your endpoint, optional API key, namespace, and model ID. Verifies gateway connectivity and confirms the selected model responds to a test call before saving, so a listed-but-unusable model is caught up front. If the gateway's model list can't be fetched, the reason is reported instead of silently showing nothing.
+
+Choose a provider and enter its endpoint, optional API key, model ID, and (for ICA only) namespace. If model discovery fails, setup reports why and lets you enter a model ID manually. Setup saves your configuration, including any key you enter, before offering a test prompt. API keys are stored as plaintext in the JSON file; file permissions are restricted where supported, but this is not encrypted credential storage. Use environment variables instead if you do not want to persist the key. The test prompt can incur charges and is sent only if you confirm. Use `docopulse init --skip-check` to skip the generation probe.
 
 ---
 
@@ -209,7 +278,7 @@ docopulse compare attention_paper.pdf rnn_paper.pdf --format json
 
 ### 6. Maintain
 ```bash
-# Diagnose config, cache, PDF parser, and gateway connectivity
+# Diagnose config, cache, PDF parser, and backend discovery
 docopulse doctor
 docopulse doctor --no-network        # skip the network probe
 docopulse doctor --format json       # machine-readable health report
@@ -260,9 +329,9 @@ echo $?                                      # → 4
 ```
 
 **Notes:**
-- An **API key is optional.** Keyless gateways work fine; a missing key only prints a note, never changes the exit code.
+- An **API key is optional** when the backend permits unauthenticated requests. A missing key isn't a local configuration error, but the backend can still reject the request.
 - Warnings never change the exit code. A truncated or unparseable response still exits `0` but reports so in `warnings`; with `--format json` warnings are part of the payload.
-- `docopulse doctor` mirrors these codes so scripts can react to a failed health check (exit `2` for configuration, exit `3` for gateway).
+- `docopulse doctor` uses the same exit codes for configuration and network errors. A successful discovery check does not verify generation.
 - JSON output is written raw to stdout — never wrapped or truncated for terminal width — so it stays pipe-safe for `jq` and other tools. Output is always UTF-8.
 
 ---
@@ -272,10 +341,10 @@ echo $?                                      # → 4
 | Variable | Default | Purpose |
 |----------|---------|---------|
 | `DOCOPULSE_TIMEOUT` | `120` | Per-request timeout in seconds |
-| `DOCOPULSE_MAX_RETRIES` | `3` | Total attempts for retryable failures |
+| `DOCOPULSE_MAX_RETRIES` | `3` | Retries after the first attempt (`max_retries + 1` total attempts) |
 | `DOCOPULSE_RETRY_BACKOFF` | `0.8` | Base seconds for exponential backoff with jitter |
 
-Retryable failures: connection errors, timeouts, HTTP `429`, and HTTP `5xx`. A server-provided `Retry-After` header overrides the computed backoff. Invalid values fall back to defaults silently.
+Retryable failures: connection errors, timeouts, and HTTP `429`, `500`, `502`, `503`, and `504`. A server-provided `Retry-After` header overrides the computed backoff. Invalid transport environment values are ignored.
 
 ---
 
@@ -343,9 +412,11 @@ DocoPulse follows clean architectural separation:
 | `docopulse.retrieval` | Dependency-free BM25 passage retrieval and citation verification for `ask --citations` |
 | `docopulse.mathbox` | Extracts and prettifies inline/display math into Unicode for readable terminal output |
 | `docopulse.longdoc` | Chunked map-reduce preparation for large documents, with explicit truncation feedback |
-| `docopulse.llm` & `docopulse.cache` | IBM ICA Gateway client with retry logic, response caching, and health verification |
+| `docopulse.llm` & `docopulse.cache` | HTTP client for ICA or OpenAI-compatible Chat Completions with model discovery, retry logic, and local response caching |
 | `docopulse.errors` | Typed exception hierarchy mapping each failure kind to a documented exit code with recovery hints |
-| `docopulse.config` | Validated configuration with redacted key display and transport defaults |
+| `docopulse.config` | Provider selection and validated settings with redacted key display and transport defaults |
+
+Both backends use the existing HTTP client; no new dependencies are required.
 
 ---
 

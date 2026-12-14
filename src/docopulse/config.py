@@ -3,28 +3,33 @@
 import json
 import os
 from pathlib import Path
-from typing import Any
+from typing import Any, Literal
+from urllib.parse import urlsplit
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, ValidationError, model_validator
 
 from docopulse.errors import ConfigError
 
 DEFAULT_CONFIG_DIR = Path.home() / ".docopulse"
 DEFAULT_CONFIG_FILE = DEFAULT_CONFIG_DIR / "config.json"
 
-SETUP_HINT = "Run 'docopulse init' to configure the gateway, or set environment variables:\n  DOCOPULSE_ENDPOINT_URL / DOCOPULSE_API_KEY / DOCOPULSE_NAMESPACE / DOCOPULSE_MODEL_ID"
+SETUP_HINT = "Run 'docopulse init' to configure a backend, or set environment variables:\n  DOCOPULSE_PROVIDER / DOCOPULSE_ENDPOINT_URL / DOCOPULSE_API_KEY / DOCOPULSE_MODEL_ID"
+
+Provider = Literal["ica", "openai-compatible"]
+TokenParameter = Literal["max_tokens", "max_completion_tokens"]
 
 
 class Config(BaseModel):
     """DocoPulse runtime configuration."""
 
+    provider: Provider = Field(default="ica", description="Backend adapter; existing configurations default to ICA")
     endpoint_url: str = Field(
         default="",
-        description="IBM ICA Gateway endpoint URL (set via 'docopulse init' or DOCOPULSE_ENDPOINT_URL/ICA_ENDPOINT_URL)",
+        description="ICA gateway root, or complete OpenAI-compatible API base URL (including /v1 if required)",
     )
     api_key: str = Field(
         default="",
-        description="IBM ICA Gateway API Key",
+        description="Optional backend Bearer API key",
     )
     namespace: str = Field(
         default="chat-models",
@@ -34,7 +39,7 @@ class Config(BaseModel):
         default="ibm/granite-3-8b-instruct",
         description="Default LLM model identifier",
     )
-    temperature: float = Field(
+    temperature: float | None = Field(
         default=0.2,
         ge=0.0,
         le=2.0,
@@ -61,6 +66,25 @@ class Config(BaseModel):
         description="Base seconds for exponential retry backoff (jitter is added on top)",
     )
 
+    token_parameter: TokenParameter = Field(
+        default="max_tokens", description="Chat Completions output-limit field required by the model"
+    )
+
+    @model_validator(mode="before")
+    @classmethod
+    def provider_defaults(cls, data: Any) -> Any:
+        if isinstance(data, dict) and data.get("provider") == "openai-compatible":
+            data = dict(data)
+            data.setdefault("model_id", "")
+            data.setdefault("temperature", None)
+        return data
+
+    @property
+    def api_base_url(self) -> str:
+        base = self.endpoint_url.rstrip("/")
+        namespace = self.namespace.strip("/")
+        return f"{base}/{namespace}" if self.provider == "ica" and namespace else base
+
     def missing_fields(self) -> list[str]:
         """Names of the settings that still need a value before any LLM call."""
         return [name for name in ("endpoint_url", "model_id") if not getattr(self, name).strip()]
@@ -77,11 +101,23 @@ class Config(BaseModel):
                 "DocoPulse is not configured: missing " + ", ".join(missing) + ".",
                 hint=SETUP_HINT,
             )
-        if not self.endpoint_url.startswith(("http://", "https://")):
+        try:
+            parsed = urlsplit(self.endpoint_url)
+            valid = (
+                parsed.scheme in ("http", "https") and bool(parsed.hostname)
+                and parsed.username is None and parsed.password is None
+                and "?" not in self.endpoint_url and "#" not in self.endpoint_url
+            )
+            _ = parsed.port  # Validate malformed port values too.
+        except ValueError:
+            valid = False
+        if not valid:
             raise ConfigError(
-                f"Configured endpoint_url is not a valid URL: {self.endpoint_url!r}",
+                "Configured endpoint_url is not a valid URL: use an HTTP(S) API base without credentials, query, or fragment.",
                 hint=SETUP_HINT,
             )
+        if self.provider == "ica" and not self.namespace.strip("/").strip():
+            raise ConfigError("ICA requires a non-empty namespace.", hint=SETUP_HINT)
 
     def redacted(self) -> dict[str, Any]:
         """Config as a dict with the API key masked, safe to print or log."""
@@ -112,20 +148,30 @@ def load_config() -> Config:
         except (OSError, ValueError):
             data = {}
 
-    # Environment variables take precedence if present
-    env_endpoint = os.getenv("DOCOPULSE_ENDPOINT_URL") or os.getenv("ICA_ENDPOINT_URL")
-    env_api_key = os.getenv("DOCOPULSE_API_KEY") or os.getenv("ICA_API_KEY")
-    env_namespace = os.getenv("DOCOPULSE_NAMESPACE") or os.getenv("ICA_NAMESPACE")
-    env_model = os.getenv("DOCOPULSE_MODEL_ID") or os.getenv("ICA_MODEL_ID")
+    if not isinstance(data, dict):
+        raise ConfigError("Configuration must be a JSON object.", hint=SETUP_HINT)
 
-    if env_endpoint:
-        data["endpoint_url"] = env_endpoint
-    if env_api_key:
-        data["api_key"] = env_api_key
-    if env_namespace:
-        data["namespace"] = env_namespace
-    if env_model:
-        data["model_id"] = env_model
+    # A provider switch must not reuse another backend's endpoint, key or model.
+    env_provider = os.getenv("DOCOPULSE_PROVIDER")
+    if env_provider is not None:
+        if env_provider != data.get("provider", "ica"):
+            for field in ("endpoint_url", "api_key", "model_id", "namespace", "temperature", "token_parameter"):
+                data.pop(field, None)
+        data["provider"] = env_provider
+    is_ica = data.get("provider", "ica") == "ica"
+    for field, suffix in (
+        ("endpoint_url", "ENDPOINT_URL"), ("api_key", "API_KEY"),
+        ("namespace", "NAMESPACE"), ("model_id", "MODEL_ID"),
+    ):
+        value = os.getenv(f"DOCOPULSE_{suffix}")
+        # Empty keys explicitly clear saved auth; other empty values retain the
+        # historical ICA fallback/default behavior.
+        if (value is None or (field != "api_key" and not value)) and is_ica:
+            value = os.getenv(f"ICA_{suffix}")
+        if value is not None and (field == "api_key" or value):
+            data[field] = value
+    if "DOCOPULSE_TOKEN_PARAMETER" in os.environ:
+        data["token_parameter"] = os.environ["DOCOPULSE_TOKEN_PARAMETER"]
 
     # Transport tuning. Invalid values fall back to the defaults instead of
     # raising, so a typo in an env var can't make every command unusable.
@@ -139,7 +185,11 @@ def load_config() -> Config:
     if env_backoff is not None and env_backoff >= 0:
         data["retry_backoff"] = env_backoff
 
-    return Config(**data)
+    try:
+        return Config(**data)
+    except ValidationError as exc:
+        fields = ", ".join(".".join(map(str, item["loc"])) for item in exc.errors())
+        raise ConfigError(f"Invalid configuration fields: {fields}.", hint=SETUP_HINT) from exc
 
 
 def _env_float(name: str) -> float | None:
