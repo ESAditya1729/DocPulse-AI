@@ -1,7 +1,7 @@
-# DocPulse Architecture & System Design
+# DocoPulse Architecture & System Design
 
 ## 1. Overview
-DocPulse is an intelligent developer CLI tool for automated document understanding, prerequisites discovery, section-level indexing, and study guide synthesis.
+DocoPulse is an intelligent developer CLI tool for automated document understanding, prerequisites discovery, section-level indexing, and study guide synthesis.
 
 ## 2. Core Architecture
 The system is built on a 3-tier architecture:

@@ -1,4 +1,4 @@
-"""Core domain and analysis models for DocPulse."""
+"""Core domain and analysis models for DocoPulse."""
 
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -206,3 +206,28 @@ class AnswerWithEvidence(BaseModel):
     evidence: list[CitationEvidence] = Field(default_factory=list)
     was_cached: bool = False
     metadata: dict[str, Any] = Field(default_factory=dict)
+
+
+# ---------------------------------------------------------------------------
+# Glossary and Notation models
+# ---------------------------------------------------------------------------
+
+
+class GlossaryItem(BaseModel):
+    """An indexed glossary term, acronym, or mathematical symbol."""
+
+    term: str = Field(description="Term, acronym, notation, or mathematical symbol")
+    definition: str = Field(description="Contextual definition or explanation from the document")
+    category: str = Field(default="general", description="Category: 'acronym', 'symbol', 'concept', or 'general'")
+    relevant_sections: list[int | str] = Field(
+        default_factory=list,
+        description="Section IDs where this term is introduced, defined, or used",
+    )
+
+
+class GlossaryResult(BaseModel):
+    """Structured glossary response for a document."""
+
+    document: str
+    items: list[GlossaryItem]
+    warnings: list[str] = Field(default_factory=list)

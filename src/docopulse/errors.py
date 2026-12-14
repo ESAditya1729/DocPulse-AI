@@ -1,6 +1,6 @@
-"""Typed error hierarchy for DocPulse with stable process exit codes.
+"""Typed error hierarchy for DocoPulse with stable process exit codes.
 
-Every failure DocPulse can anticipate is raised as a `DocPulseError` subclass
+Every failure DocoPulse can anticipate is raised as a `DocoPulseError` subclass
 carrying the exit code the CLI should terminate with. This lets the CLI print
 an actionable message instead of "Error communicating with LLM Gateway" for
 every distinct failure mode, and lets scripts branch on the exit code instead
@@ -9,7 +9,7 @@ of grepping stdout.
 Exit code contract:
     0  success
     1  unexpected internal error (traceback shown only with --debug)
-    2  usage or configuration error (bad flag, DocPulse not initialized)
+    2  usage or configuration error (bad flag, DocoPulse not initialized)
     3  gateway failure (network, timeout, HTTP status, truncated response)
     4  document error (missing, unsupported type, empty, unreadable)
     5  model returned nothing usable (unparseable or empty output)
@@ -27,8 +27,8 @@ EXIT_NO_RESULT = 5
 # --- Error types -----------------------------------------------------------
 
 
-class DocPulseError(Exception):
-    """Base class for every anticipated DocPulse failure."""
+class DocoPulseError(Exception):
+    """Base class for every anticipated DocoPulse failure."""
 
     exit_code: int = EXIT_INTERNAL
 
@@ -44,19 +44,19 @@ class DocPulseError(Exception):
         return self.message
 
 
-class ConfigError(DocPulseError):
-    """DocPulse is not configured, or the gateway rejected our credentials."""
+class ConfigError(DocoPulseError):
+    """DocoPulse is not configured, or the gateway rejected our credentials."""
 
     exit_code = EXIT_USAGE
 
 
-class UsageError(DocPulseError):
+class UsageError(DocoPulseError):
     """The command was invoked with invalid or conflicting arguments."""
 
     exit_code = EXIT_USAGE
 
 
-class LLMError(DocPulseError):
+class LLMError(DocoPulseError):
     """The gateway could not be reached or returned an error response."""
 
     exit_code = EXIT_GATEWAY
@@ -68,13 +68,13 @@ class TruncatedResponseError(LLMError):
     exit_code = EXIT_GATEWAY
 
 
-class DocumentError(DocPulseError):
+class DocumentError(DocoPulseError):
     """The input document is missing, unsupported, empty, or unreadable."""
 
     exit_code = EXIT_DOCUMENT
 
 
-class EmptyResultError(DocPulseError):
+class EmptyResultError(DocoPulseError):
     """The model responded, but nothing usable could be extracted from it."""
 
     exit_code = EXIT_NO_RESULT

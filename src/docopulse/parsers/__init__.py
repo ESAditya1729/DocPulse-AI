@@ -1,11 +1,11 @@
-"""Parser loader and factory for DocPulse."""
+"""Parser loader and factory for DocoPulse."""
 
 from pathlib import Path
 
-from docpulse.errors import DocumentError
-from docpulse.parsers.base import DocumentParser, ParsedDocument, Section
-from docpulse.parsers.markdown_parser import MarkdownParser
-from docpulse.parsers.pdf_parser import PDFParser
+from docopulse.errors import DocumentError
+from docopulse.parsers.base import DocumentParser, ParsedDocument, Section
+from docopulse.parsers.markdown_parser import MarkdownParser
+from docopulse.parsers.pdf_parser import PDFParser
 
 MARKDOWN_SUFFIXES = frozenset({".md", ".markdown", ".txt"})
 PDF_SUFFIXES = frozenset({".pdf"})
@@ -59,7 +59,7 @@ def parse_document(file_path: Path | str, *, force_text: bool = False) -> Parsed
     if not parsed.raw_text.strip():
         hint = "Scanned PDFs need OCR before they can be analyzed."
         if path.suffix.lower() != ".pdf":
-            hint += " To read an unsupported file as plain text, put --force-text before the command: 'docpulse --force-text analyze <file>'."
+            hint += " To read an unsupported file as plain text, put --force-text before the command: 'docopulse --force-text analyze <file>'."
         raise DocumentError(
             f"{path.name} contains no extractable text.",
             hint=hint,

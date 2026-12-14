@@ -1,5 +1,6 @@
 """IBM ICA Gateway LLM Client."""
 
+import json
 import random
 import time
 from collections.abc import Callable
@@ -8,8 +9,8 @@ from typing import Any
 import httpx
 from pydantic import BaseModel
 
-from docpulse.config import SETUP_HINT, Config
-from docpulse.errors import ConfigError, DocPulseError, LLMError
+from docopulse.config import SETUP_HINT, Config
+from docopulse.errors import ConfigError, DocoPulseError, LLMError
 
 # Statuses worth retrying: rate limiting plus transient upstream failures.
 # Any other 4xx is a bad request and retrying it just wastes the user's time.
@@ -125,7 +126,7 @@ def _extract_models(data: Any) -> list[dict[str, Any]]:
 class ICAGatewayClient:
     """Client for interacting with the IBM ICA Gateway."""
 
-    def __init__(self, config: Config, on_retry: Callable[[int, int, float, DocPulseError], None] | None = None):
+    def __init__(self, config: Config, on_retry: Callable[[int, int, float, DocoPulseError], None] | None = None):
         self.config = config
         self.base_url = config.endpoint_url.rstrip("/")
         self.namespace = config.namespace.strip("/")
@@ -162,13 +163,13 @@ class ICAGatewayClient:
                     return self._redact(str(body[field])[:200])
         return self._redact(str(body)[:200])
 
-    def _http_error(self, resp: httpx.Response) -> DocPulseError:
+    def _http_error(self, resp: httpx.Response) -> DocoPulseError:
         """Map an HTTP error response to the most specific error type."""
         url = str(resp.url)
         if resp.status_code in (401, 403):
             return ConfigError(
                 f"Gateway rejected the API key (HTTP {resp.status_code}) at {url}.",
-                hint="Re-run 'docpulse init' to re-enter the key, or update DOCPULSE_API_KEY.",
+                hint="Re-run 'docopulse init' to re-enter the key, or update DOCOPULSE_API_KEY.",
             )
         detail = self._error_detail(resp)
         if _looks_like_model_error(detail):
@@ -177,7 +178,7 @@ class ICAGatewayClient:
                 f"'{self.namespace}' (HTTP {resp.status_code}): {detail}",
                 hint=(
                     "The configured model may not be available under this namespace. Run "
-                    "'docpulse init' to pick one from the gateway's list, or set DOCPULSE_MODEL_ID."
+                    "'docopulse init' to pick one from the gateway's list, or set DOCOPULSE_MODEL_ID."
                 ),
             )
         if resp.status_code == 404:
@@ -211,16 +212,16 @@ class ICAGatewayClient:
                     timeout=self._request_timeout(),
                 )
             except httpx.TimeoutException as exc:
-                error: DocPulseError = LLMError(
+                error: DocoPulseError = LLMError(
                     f"Timed out after {self.config.request_timeout:g}s waiting for {url} "
                     f"(attempt {attempt}/{attempts}): {self._redact(str(exc))}",
-                    hint="Raise the limit with DOCPULSE_TIMEOUT=300, or check whether the gateway is overloaded.",
+                    hint="Raise the limit with DOCOPULSE_TIMEOUT=300, or check whether the gateway is overloaded.",
                 )
             except httpx.RequestError as exc:
                 error = LLMError(
                     f"Could not reach {self.base_url} (attempt {attempt}/{attempts}): "
                     f"{self._redact(f'{type(exc).__name__}: {exc}')}",
-                    hint="Verify the endpoint URL with 'docpulse init' and check your network or proxy settings.",
+                    hint="Verify the endpoint URL with 'docopulse init' and check your network or proxy settings.",
                 )
             else:
                 if not resp.is_error:
@@ -242,6 +243,93 @@ class ICAGatewayClient:
         # Unreachable: the loop either returns a response or raises.
         raise LLMError(f"Gateway request to {url} failed after {attempts} attempts: {error.message}")
 
+    def _stream_with_retries(
+        self, url: str, payload: dict[str, Any], on_chunk: Callable[[str], None]
+    ) -> LLMResponse:
+        """Stream SSE chunks with retry on throttling/transient failures."""
+        attempts = self.config.max_retries + 1
+        client = get_shared_client()
+        stream_payload = dict(payload)
+        stream_payload["stream"] = True
+
+        for attempt in range(1, attempts + 1):
+            retry_after: float | None = None
+            try:
+                with client.stream(
+                    "POST",
+                    url,
+                    headers=self.headers,
+                    json=stream_payload,
+                    timeout=self._request_timeout(),
+                ) as resp:
+                    if resp.is_error:
+                        resp.read()
+                        error = self._http_error(resp)
+                        if resp.status_code not in RETRYABLE_STATUS:
+                            raise error
+                        retry_after = _parse_retry_after(resp)
+                    else:
+                        collected: list[str] = []
+                        finish_reason: str | None = None
+                        model_id: str = self.config.model_id
+                        usage: dict[str, Any] | None = None
+
+                        for line in resp.iter_lines():
+                            line_str = line.strip()
+                            if not line_str or line_str.startswith(":"):
+                                continue
+                            if line_str.startswith("data:"):
+                                data_str = line_str[5:].strip()
+                                if data_str == "[DONE]":
+                                    break
+                                try:
+                                    chunk_json = json.loads(data_str)
+                                except json.JSONDecodeError:
+                                    continue
+                                model_id = chunk_json.get("model") or model_id
+                                if "usage" in chunk_json and isinstance(chunk_json["usage"], dict):
+                                    usage = chunk_json["usage"]
+                                choices = chunk_json.get("choices")
+                                if isinstance(choices, list) and choices:
+                                    choice = choices[0]
+                                    delta = choice.get("delta") or choice.get("message") or {}
+                                    content_piece = delta.get("content") or ""
+                                    if content_piece:
+                                        collected.append(content_piece)
+                                        on_chunk(content_piece)
+                                    if choice.get("finish_reason"):
+                                        finish_reason = choice.get("finish_reason")
+
+                        return LLMResponse(
+                            content="".join(collected),
+                            model=model_id,
+                            usage=usage,
+                            finish_reason=finish_reason,
+                        )
+            except httpx.TimeoutException as exc:
+                error = LLMError(
+                    f"Timed out after {self.config.request_timeout:g}s waiting for stream from {url} "
+                    f"(attempt {attempt}/{attempts}): {self._redact(str(exc))}",
+                    hint="Raise the limit with DOCOPULSE_TIMEOUT=300, or check whether the gateway is overloaded.",
+                )
+            except httpx.RequestError as exc:
+                error = LLMError(
+                    f"Could not reach {self.base_url} (attempt {attempt}/{attempts}): "
+                    f"{self._redact(f'{type(exc).__name__}: {exc}')}",
+                    hint="Verify the endpoint URL with 'docopulse init' and check your network or proxy settings.",
+                )
+
+            if attempt == attempts:
+                raise error
+
+            delay = retry_after if retry_after is not None else self._backoff_delay(attempt)
+            delay = min(delay, MAX_RETRY_DELAY)
+            if self.on_retry is not None:
+                self.on_retry(attempt, attempts, delay, error)
+            time.sleep(delay)
+
+        raise LLMError(f"Gateway request to {url} failed after {attempts} attempts: {error.message}")
+
     # --- public API --------------------------------------------------------
 
     def list_models(self) -> list[dict[str, Any]]:
@@ -255,7 +343,7 @@ class ICAGatewayClient:
         except httpx.RequestError as exc:
             raise LLMError(
                 f"Could not reach {self.base_url} while listing models: {self._redact(f'{type(exc).__name__}: {exc}')}",
-                hint="Verify the endpoint URL with 'docpulse init'.",
+                hint="Verify the endpoint URL with 'docopulse init'.",
             ) from exc
         if resp.is_error:
             raise self._http_error(resp)
@@ -374,6 +462,7 @@ class ICAGatewayClient:
         system_prompt: str | None = None,
         temperature: float | None = None,
         max_tokens: int | None = None,
+        on_chunk: Callable[[str], None] | None = None,
     ) -> LLMResponse:
         """Send chat messages and get complete generation response."""
         req_messages = []
@@ -397,6 +486,8 @@ class ICAGatewayClient:
             payload["max_tokens"] = tokens_val
 
         endpoint = f"{self.base_url}/{self.namespace}/chat/completions"
+        if on_chunk is not None:
+            return self._stream_with_retries(endpoint, payload, on_chunk)
         resp = self._post_with_retries(endpoint, payload)
 
         try:

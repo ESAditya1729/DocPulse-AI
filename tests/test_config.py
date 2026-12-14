@@ -4,8 +4,8 @@ import json
 
 import pytest
 
-from docpulse.config import Config, load_config, save_config
-from docpulse.errors import ConfigError
+from docopulse.config import Config, load_config, save_config
+from docopulse.errors import ConfigError
 
 
 def test_validate_passes_with_only_an_endpoint():
@@ -19,7 +19,7 @@ def test_validate_rejects_missing_endpoint_with_recovery_instructions():
 
     message = excinfo.value.user_message()
     assert "endpoint_url" in message
-    assert "docpulse init" in message
+    assert "docopulse init" in message
     assert excinfo.value.exit_code == 2
 
 
@@ -50,10 +50,10 @@ def test_redacted_handles_no_key():
 
 
 def test_env_overrides_transport_settings(monkeypatch, tmp_path):
-    monkeypatch.setenv("DOCPULSE_CONFIG_PATH", str(tmp_path / "config.json"))
-    monkeypatch.setenv("DOCPULSE_TIMEOUT", "30")
-    monkeypatch.setenv("DOCPULSE_MAX_RETRIES", "7")
-    monkeypatch.setenv("DOCPULSE_RETRY_BACKOFF", "0.25")
+    monkeypatch.setenv("DOCOPULSE_CONFIG_PATH", str(tmp_path / "config.json"))
+    monkeypatch.setenv("DOCOPULSE_TIMEOUT", "30")
+    monkeypatch.setenv("DOCOPULSE_MAX_RETRIES", "7")
+    monkeypatch.setenv("DOCOPULSE_RETRY_BACKOFF", "0.25")
 
     config = load_config()
 
@@ -64,11 +64,11 @@ def test_env_overrides_transport_settings(monkeypatch, tmp_path):
 
 @pytest.mark.parametrize(
     ("env_var", "value"),
-    [("DOCPULSE_TIMEOUT", "not-a-number"), ("DOCPULSE_MAX_RETRIES", "many"), ("DOCPULSE_RETRY_BACKOFF", "")],
+    [("DOCOPULSE_TIMEOUT", "not-a-number"), ("DOCOPULSE_MAX_RETRIES", "many"), ("DOCOPULSE_RETRY_BACKOFF", "")],
 )
 def test_unparseable_env_values_fall_back_to_defaults(monkeypatch, tmp_path, env_var, value):
     """A typo in an env var must not make every command unusable."""
-    monkeypatch.setenv("DOCPULSE_CONFIG_PATH", str(tmp_path / "config.json"))
+    monkeypatch.setenv("DOCOPULSE_CONFIG_PATH", str(tmp_path / "config.json"))
     monkeypatch.setenv(env_var, value)
 
     config = load_config()
@@ -78,7 +78,7 @@ def test_unparseable_env_values_fall_back_to_defaults(monkeypatch, tmp_path, env
 
 
 def test_saved_config_round_trips_transport_settings(tmp_path, monkeypatch):
-    monkeypatch.setenv("DOCPULSE_CONFIG_PATH", str(tmp_path / "config.json"))
+    monkeypatch.setenv("DOCOPULSE_CONFIG_PATH", str(tmp_path / "config.json"))
 
     save_config(Config(endpoint_url="https://x.example.com", request_timeout=15.0, max_retries=1))
 
@@ -90,6 +90,6 @@ def test_saved_config_round_trips_transport_settings(tmp_path, monkeypatch):
 def test_corrupt_config_file_falls_back_to_defaults(tmp_path, monkeypatch):
     bad = tmp_path / "config.json"
     bad.write_text("{not valid json", encoding="utf-8")
-    monkeypatch.setenv("DOCPULSE_CONFIG_PATH", str(bad))
+    monkeypatch.setenv("DOCOPULSE_CONFIG_PATH", str(bad))
 
     assert load_config().endpoint_url == ""

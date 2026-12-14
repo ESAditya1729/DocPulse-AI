@@ -1,4 +1,4 @@
-"""Command-Line Interface for DocPulse."""
+"""Command-Line Interface for DocoPulse."""
 
 import platform
 import sys
@@ -14,35 +14,36 @@ from rich.prompt import Confirm, Prompt
 from rich.table import Table
 from rich.text import Text
 
-from docpulse import __version__
-from docpulse.analyzers import (
+from docopulse import __version__
+from docopulse.analyzers import (
     build_document_map_result,
     parse_answer_with_citations,
     parse_comparison_response,
     parse_concepts_response,
     parse_equations_response,
+    parse_glossary_response,
     parse_prerequisites_response,
     parse_sources_response,
     parse_study_response,
 )
-from docpulse.cache import LLMOutcome, get_cache_dir, get_cached_or_generate
-from docpulse.config import Config, get_config_path, load_config, save_config
-from docpulse.errors import (
+from docopulse.cache import LLMOutcome, get_cache_dir, get_cached_or_generate
+from docopulse.config import Config, get_config_path, load_config, save_config
+from docopulse.errors import (
     EXIT_GATEWAY,
     EXIT_INTERNAL,
     EXIT_OK,
     EXIT_USAGE,
     ConfigError,
-    DocPulseError,
+    DocoPulseError,
     DocumentError,
     EmptyResultError,
     UsageError,
 )
-from docpulse.llm import ICAGatewayClient
-from docpulse.longdoc import prepare_content
-from docpulse.models import ParsedDocument
-from docpulse.parsers import parse_document
-from docpulse.prompts import (
+from docopulse.llm import ICAGatewayClient
+from docopulse.longdoc import prepare_content
+from docopulse.models import ParsedDocument
+from docopulse.parsers import parse_document
+from docopulse.prompts import (
     ANALYZE_PROMPT,
     ASK_CITATIONS_PROMPT,
     ASK_FIRST_PROMPT,
@@ -50,6 +51,7 @@ from docpulse.prompts import (
     CONCEPTS_PROMPT,
     EQUATIONS_PROMPT,
     EXPORT_PROMPT,
+    GLOSSARY_PROMPT,
     JSON_SYSTEM_PROMPT,
     MAP_PROMPT,
     PREREQUISITES_PROMPT,
@@ -59,7 +61,7 @@ from docpulse.prompts import (
     STUDY_PROMPT,
     SYSTEM_PROMPT,
 )
-from docpulse.renderers import (
+from docopulse.renderers import (
     PANEL_WIDTH,
     _ensure_utf8,
     build_anki_rows,
@@ -74,12 +76,13 @@ from docpulse.renderers import (
     render_concepts_text,
     render_document_map_text,
     render_equations_text,
+    render_glossary_text,
     render_json,
     render_markdown_with_equations,
     render_prerequisites_text,
     render_study_mode_text,
 )
-from docpulse.retrieval import (
+from docopulse.retrieval import (
     BM25Index,
     build_passages,
     render_passages,
@@ -88,8 +91,8 @@ from docpulse.retrieval import (
 )
 
 app = typer.Typer(
-    name="docpulse",
-    help="DocPulse: Modern CLI tool for intelligent document understanding, section analysis, and study guide generation.",
+    name="docopulse",
+    help="DocoPulse: Modern CLI tool for intelligent document understanding, section analysis, and study guide generation.",
     no_args_is_help=True,
 )
 
@@ -104,7 +107,7 @@ class AppContext:
 
 def version_callback(value: bool):
     if value:
-        console.print(f"[bold cyan]DocPulse[/bold cyan] version [green]{__version__}[/green]")
+        console.print(f"[bold cyan]DocoPulse[/bold cyan] version [green]{__version__}[/green]")
         raise typer.Exit()
 
 
@@ -129,7 +132,7 @@ def make_client(config: Config, opts: AppContext, is_json: bool) -> ICAGatewayCl
     if is_json or opts.debug:
         return ICAGatewayClient(config)
 
-    def on_retry(attempt: int, attempts: int, delay: float, error: DocPulseError) -> None:
+    def on_retry(attempt: int, attempts: int, delay: float, error: DocoPulseError) -> None:
         reason = error.message.splitlines()[0]
         console.print(f"[dim]Retrying ({attempt}/{attempts}) in {delay:.1f}s - {reason}[/dim]")
 
@@ -146,7 +149,7 @@ def fail(
     """Report a failure in the command's output mode and exit with its code."""
     payload: dict[str, Any] = dict(context or {})
 
-    if isinstance(exc, DocPulseError):
+    if isinstance(exc, DocoPulseError):
         if is_json:
             print_json({"error": exc.message, "hint": exc.hint, **payload})
         else:
@@ -198,7 +201,7 @@ def show_warnings(warnings: list[str], *, is_json: bool, to_stderr: bool = False
 def truncation_warning(config: Config) -> str:
     return (
         f"Response was cut off by the model's token limit (max_tokens={config.max_tokens}). "
-        "The output above is incomplete - raise max_tokens in your DocPulse config and re-run with --no-cache."
+        "The output above is incomplete - raise max_tokens in your DocoPulse config and re-run with --no-cache."
     )
 
 
@@ -236,6 +239,7 @@ def generate_from_document(
     no_cache: bool,
     system_prompt: str = SYSTEM_PROMPT,
     quiet: bool = False,
+    on_chunk: Callable[[str], None] | None = None,
 ) -> tuple[str, list[str]]:
     """Prepare source_text (chunking it if large) and run the final LLM call.
 
@@ -257,13 +261,14 @@ def generate_from_document(
         if not quiet:
             console.print(f"[yellow]Warning:[/yellow] {warnings[-1]}")
 
-    if quiet:
+    if quiet or on_chunk is not None:
         outcome = get_cached_or_generate(
             client,
             config,
             system_prompt=system_prompt,
             messages=[{"role": "user", "content": build_prompt(prepared.text)}],
             use_cache=not no_cache,
+            on_chunk=on_chunk,
         )
     else:
         with console.status(status_label, spinner="dots"):
@@ -290,7 +295,7 @@ def main(
         None,
         "--version",
         "-v",
-        help="Show DocPulse version and exit.",
+        help="Show DocoPulse version and exit.",
         callback=version_callback,
         is_eager=True,
     ),
@@ -301,7 +306,7 @@ def main(
         help="Read the document as plain text, bypassing file-type detection.",
     ),
 ):
-    """DocPulse CLI root callback."""
+    """DocoPulse CLI root callback."""
     # Rich renders unicode checkmarks and equations on every command; a legacy
     # Windows stream (cp1252) would crash mid-table on the first [OK]/Σ. Same
     # treatment JSON output already gets, for both human and pipe use.
@@ -315,7 +320,7 @@ def init():
     """Interactive connection setup & health-check verification for IBM ICA Gateway."""
     console.print(
         Panel.fit(
-            "[bold cyan]DocPulse Initialization & ICA Gateway Setup[/bold cyan]\n"
+            "[bold cyan]DocoPulse Initialization & ICA Gateway Setup[/bold cyan]\n"
             "Configure your endpoint URL and credentials to connect to IBM ICA Gateway.",
             border_style="cyan",
         )
@@ -369,7 +374,7 @@ def init():
         console.print(
             f"[yellow]Warning:[/yellow] Could not list models from the gateway ({discovery_error})."
         )
-        console.print("[dim]Enter the model/worker ID manually; 'docpulse doctor' can verify it afterwards.[/dim]")
+        console.print("[dim]Enter the model/worker ID manually; 'docopulse doctor' can verify it afterwards.[/dim]")
 
     while True:
         model_id = Prompt.ask(
@@ -417,7 +422,7 @@ def init():
         console.print(f"[bold yellow]! Notice:[/bold yellow] {health.get('message')}")
     else:
         console.print(f"[bold red]✗ Connection check failed:[/bold red] {health.get('message')}")
-        console.print("[dim]You can still use local document parsing or re-run 'docpulse init' when ready.[/dim]")
+        console.print("[dim]You can still use local document parsing or re-run 'docopulse init' when ready.[/dim]")
 
 
 def _cache_entries() -> tuple[list[Path], int]:
@@ -494,7 +499,7 @@ def cache(
         details.add_row(
             "Tip",
             Text(
-                "Run 'docpulse cache --clear' to remove them all."
+                "Run 'docopulse cache --clear' to remove them all."
                 if entries_after
                 else "Cache is empty; it fills automatically on first use."
             ),
@@ -515,7 +520,7 @@ def doctor(
     def add(name: str, status: str, detail: str) -> None:
         checks.append({"name": name, "status": status, "detail": detail})
 
-    add("docpulse", "pass", f"version {__version__} - Python {platform.python_version()}")
+    add("docopulse", "pass", f"version {__version__} - Python {platform.python_version()}")
 
     config_path = get_config_path()
     if config_path.exists():
@@ -596,7 +601,7 @@ def doctor(
         "skip": "[dim]- skip[/dim]",
     }
     table = Table(
-        title="DocPulse Doctor",
+        title="DocoPulse Doctor",
         box=box.ROUNDED,
         border_style="dim",
         show_header=True,
@@ -866,6 +871,61 @@ def prerequisites(
     else:
         show_warnings(warnings, is_json=is_json)
         render_prerequisites_text(result)
+
+
+@app.command()
+def glossary(
+    ctx: typer.Context,
+    doc: Path = typer.Argument(..., help="Path to document file"),
+    term: str | None = typer.Option(None, "--term", "-t", help="Filter for a specific term by substring"),
+    category: str | None = typer.Option(
+        None,
+        "--category",
+        "-c",
+        help="Filter by category ('acronym', 'symbol', 'concept', 'general')",
+    ),
+    format: str = typer.Option("text", "--format", "-f", help="Output format: 'text' or 'json'"),
+    no_cache: bool = typer.Option(False, "--no-cache", help="Bypass the response cache and force a fresh LLM call"),
+):
+    """Extract an alphabetical glossary of technical terms, acronyms, and mathematical symbols."""
+    opts = options(ctx)
+    config = load_config()
+    is_json = format.lower() == "json"
+    context = {"document": doc.name, "command": "glossary"}
+
+    try:
+        config.validate_for_command()
+        client = make_client(config, opts, is_json)
+        parsed = load_document(doc, opts, is_json)
+
+        raw_result, warnings = generate_from_document(
+            client,
+            config,
+            parsed.raw_text,
+            lambda content: GLOSSARY_PROMPT.format(content=content),
+            status_label="[bold green]Extracting glossary and notation...",
+            no_cache=no_cache,
+            system_prompt=JSON_SYSTEM_PROMPT,
+            quiet=is_json,
+        )
+        result = parse_glossary_response(raw_result, parsed.file_name, warnings)
+
+        if term:
+            target = term.strip().lower()
+            result.items = [item for item in result.items if target in item.term.lower()]
+        if category:
+            cat_target = category.strip().lower()
+            result.items = [item for item in result.items if cat_target == item.category.lower()]
+    except typer.Exit:
+        raise
+    except Exception as exc:  # noqa: BLE001
+        fail(exc, is_json=is_json, opts=opts, context=context)
+
+    if is_json:
+        print_json({**result.model_dump(), "warnings": warnings})
+    else:
+        show_warnings(warnings, is_json=is_json)
+        render_glossary_text(result)
 
 
 @app.command()
@@ -1328,7 +1388,7 @@ def drill(
         f"[dim]Score:[/dim]  {score_line}"
     )
     if quit_early or skipped:
-        body += "\n\n[dim]Run 'docpulse drill' again to retest the remaining cards.[/dim]"
+        body += "\n\n[dim]Run 'docopulse drill' again to retest the remaining cards.[/dim]"
     console.print()
     console.print(
         Panel(
@@ -1631,7 +1691,7 @@ def ask(
         except typer.Exit:
             raise
         except Exception as exc:  # noqa: BLE001
-            if isinstance(exc, DocPulseError):
+            if isinstance(exc, DocoPulseError):
                 console.print(f"[bold red]Error:[/bold red] {exc.message}")
                 if exc.hint:
                     console.print(f"[dim]{exc.hint}[/dim]")

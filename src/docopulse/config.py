@@ -1,4 +1,4 @@
-"""Configuration and settings management for DocPulse."""
+"""Configuration and settings management for DocoPulse."""
 
 import json
 import os
@@ -7,20 +7,20 @@ from typing import Any
 
 from pydantic import BaseModel, Field
 
-from docpulse.errors import ConfigError
+from docopulse.errors import ConfigError
 
-DEFAULT_CONFIG_DIR = Path.home() / ".docpulse"
+DEFAULT_CONFIG_DIR = Path.home() / ".docopulse"
 DEFAULT_CONFIG_FILE = DEFAULT_CONFIG_DIR / "config.json"
 
-SETUP_HINT = "Run 'docpulse init' to configure the gateway, or set environment variables:\n  DOCPULSE_ENDPOINT_URL / DOCPULSE_API_KEY / DOCPULSE_NAMESPACE / DOCPULSE_MODEL_ID"
+SETUP_HINT = "Run 'docopulse init' to configure the gateway, or set environment variables:\n  DOCOPULSE_ENDPOINT_URL / DOCOPULSE_API_KEY / DOCOPULSE_NAMESPACE / DOCOPULSE_MODEL_ID"
 
 
 class Config(BaseModel):
-    """DocPulse runtime configuration."""
+    """DocoPulse runtime configuration."""
 
     endpoint_url: str = Field(
         default="",
-        description="IBM ICA Gateway endpoint URL (set via 'docpulse init' or DOCPULSE_ENDPOINT_URL/ICA_ENDPOINT_URL)",
+        description="IBM ICA Gateway endpoint URL (set via 'docopulse init' or DOCOPULSE_ENDPOINT_URL/ICA_ENDPOINT_URL)",
     )
     api_key: str = Field(
         default="",
@@ -74,7 +74,7 @@ class Config(BaseModel):
         missing = self.missing_fields()
         if missing:
             raise ConfigError(
-                "DocPulse is not configured: missing " + ", ".join(missing) + ".",
+                "DocoPulse is not configured: missing " + ", ".join(missing) + ".",
                 hint=SETUP_HINT,
             )
         if not self.endpoint_url.startswith(("http://", "https://")):
@@ -94,7 +94,7 @@ class Config(BaseModel):
 
 def get_config_path() -> Path:
     """Return the configuration file path, allowing override via env var."""
-    custom_path = os.getenv("DOCPULSE_CONFIG_PATH")
+    custom_path = os.getenv("DOCOPULSE_CONFIG_PATH")
     if custom_path:
         return Path(custom_path)
     return DEFAULT_CONFIG_FILE
@@ -113,10 +113,10 @@ def load_config() -> Config:
             data = {}
 
     # Environment variables take precedence if present
-    env_endpoint = os.getenv("DOCPULSE_ENDPOINT_URL") or os.getenv("ICA_ENDPOINT_URL")
-    env_api_key = os.getenv("DOCPULSE_API_KEY") or os.getenv("ICA_API_KEY")
-    env_namespace = os.getenv("DOCPULSE_NAMESPACE") or os.getenv("ICA_NAMESPACE")
-    env_model = os.getenv("DOCPULSE_MODEL_ID") or os.getenv("ICA_MODEL_ID")
+    env_endpoint = os.getenv("DOCOPULSE_ENDPOINT_URL") or os.getenv("ICA_ENDPOINT_URL")
+    env_api_key = os.getenv("DOCOPULSE_API_KEY") or os.getenv("ICA_API_KEY")
+    env_namespace = os.getenv("DOCOPULSE_NAMESPACE") or os.getenv("ICA_NAMESPACE")
+    env_model = os.getenv("DOCOPULSE_MODEL_ID") or os.getenv("ICA_MODEL_ID")
 
     if env_endpoint:
         data["endpoint_url"] = env_endpoint
@@ -129,13 +129,13 @@ def load_config() -> Config:
 
     # Transport tuning. Invalid values fall back to the defaults instead of
     # raising, so a typo in an env var can't make every command unusable.
-    env_timeout = _env_float("DOCPULSE_TIMEOUT")
+    env_timeout = _env_float("DOCOPULSE_TIMEOUT")
     if env_timeout is not None and env_timeout > 0:
         data["request_timeout"] = env_timeout
-    env_retries = _env_int("DOCPULSE_MAX_RETRIES")
+    env_retries = _env_int("DOCOPULSE_MAX_RETRIES")
     if env_retries is not None and env_retries >= 0:
         data["max_retries"] = env_retries
-    env_backoff = _env_float("DOCPULSE_RETRY_BACKOFF")
+    env_backoff = _env_float("DOCOPULSE_RETRY_BACKOFF")
     if env_backoff is not None and env_backoff >= 0:
         data["retry_backoff"] = env_backoff
 

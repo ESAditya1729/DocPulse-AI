@@ -72,13 +72,15 @@ def prepare_content(
     raw_text: str,
     *,
     on_progress: Callable[[int, int], None] | None = None,
+    max_workers: int = 4,
 ) -> PreparedContent:
     """Return a safe, full-coverage text representation of raw_text.
 
     For documents within DIRECT_THRESHOLD, returns raw_text unchanged and
     never calls `generate`. For larger documents, splits into chunks (capped
-    at MAX_CHUNKS), condenses each via `generate(chunk, index, total)`, and
-    joins the notes into one block.
+    at MAX_CHUNKS), condenses each via `generate(chunk, index, total)` (running
+    concurrently with up to `max_workers` threads), and joins the notes into one
+    ordered block.
     """
     if len(raw_text) <= DIRECT_THRESHOLD:
         return PreparedContent(text=raw_text, chunked=False, chunk_count=1, truncated=False)
@@ -88,14 +90,39 @@ def prepare_content(
     chunks = chunks[:MAX_CHUNKS]
     total = len(chunks)
 
-    notes = []
-    for index, chunk in enumerate(chunks, start=1):
+    if max_workers <= 1 or total <= 1:
+        notes = []
+        for index, chunk in enumerate(chunks, start=1):
+            if on_progress:
+                on_progress(index, total)
+            notes.append(f"[Excerpt {index}/{total}]\n{generate(chunk, index, total)}")
+        return PreparedContent(
+            text="\n\n".join(notes),
+            chunked=True,
+            chunk_count=total,
+            truncated=truncated,
+        )
+
+    import threading
+    from concurrent.futures import ThreadPoolExecutor
+
+    rendered_notes: list[str | None] = [None] * total
+    progress_lock = threading.Lock()
+
+    def process_chunk(idx: int, chk: str) -> None:
+        result = generate(chk, idx, total)
+        rendered_notes[idx - 1] = f"[Excerpt {idx}/{total}]\n{result}"
         if on_progress:
-            on_progress(index, total)
-        notes.append(f"[Excerpt {index}/{total}]\n{generate(chunk, index, total)}")
+            with progress_lock:
+                on_progress(idx, total)
+
+    with ThreadPoolExecutor(max_workers=min(max_workers, total)) as executor:
+        futures = [executor.submit(process_chunk, index, chunk) for index, chunk in enumerate(chunks, start=1)]
+        for f in futures:
+            f.result()
 
     return PreparedContent(
-        text="\n\n".join(notes),
+        text="\n\n".join(n for n in rendered_notes if n is not None),
         chunked=True,
         chunk_count=total,
         truncated=truncated,

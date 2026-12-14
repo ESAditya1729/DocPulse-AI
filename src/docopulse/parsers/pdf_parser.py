@@ -5,7 +5,7 @@ from pathlib import Path
 
 from pypdf import PdfReader
 
-from docpulse.parsers.base import DocumentParser, ParsedDocument, Section
+from docopulse.parsers.base import DocumentParser, ParsedDocument, Section
 
 
 class PDFParser(DocumentParser):

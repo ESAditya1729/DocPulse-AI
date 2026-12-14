@@ -5,9 +5,9 @@ from unittest.mock import MagicMock
 import httpx
 import pytest
 
-from docpulse.config import Config
-from docpulse.errors import ConfigError, LLMError
-from docpulse.llm import ICAGatewayClient, close_shared_client
+from docopulse.config import Config
+from docopulse.errors import ConfigError, LLMError
+from docopulse.llm import ICAGatewayClient, close_shared_client
 
 CHAT_URL = "https://gateway.example.com/v1/chat-models/chat/completions"
 API_KEY = "super-secret-key-value"
@@ -47,8 +47,8 @@ def make_response(
 def http(monkeypatch):
     """Replace the shared HTTP client with a mock and disable real sleeping."""
     fake = MagicMock()
-    monkeypatch.setattr("docpulse.llm.get_shared_client", lambda: fake)
-    monkeypatch.setattr("docpulse.llm.time.sleep", lambda _seconds: None)
+    monkeypatch.setattr("docopulse.llm.get_shared_client", lambda: fake)
+    monkeypatch.setattr("docopulse.llm.time.sleep", lambda _seconds: None)
     yield fake
     close_shared_client()
 
@@ -169,7 +169,7 @@ def test_auth_failures_are_reported_as_config_errors(http, status):
     with pytest.raises(ConfigError) as excinfo:
         build_client().chat_complete(messages=[{"role": "user", "content": "hi"}])
 
-    assert "docpulse init" in (excinfo.value.hint or "")
+    assert "docopulse init" in (excinfo.value.hint or "")
 
 
 def test_404_is_reported_as_a_config_error_naming_the_namespace(http):
@@ -195,7 +195,7 @@ def test_404_about_a_missing_model_points_at_the_model(http):
 
     assert "does-not-exist" in excinfo.value.message
     assert "not found" in excinfo.value.message
-    assert "DOCPULSE_MODEL_ID" in (excinfo.value.hint or "")
+    assert "DOCOPULSE_MODEL_ID" in (excinfo.value.hint or "")
 
 
 def test_timeouts_become_gateway_errors_naming_the_limit(http):
@@ -205,7 +205,7 @@ def test_timeouts_become_gateway_errors_naming_the_limit(http):
         build_client(request_timeout=45.0, max_retries=0).chat_complete(messages=[{"role": "user", "content": "hi"}])
 
     assert "45" in excinfo.value.message
-    assert "DOCPULSE_TIMEOUT" in (excinfo.value.hint or "")
+    assert "DOCOPULSE_TIMEOUT" in (excinfo.value.hint or "")
 
 
 def test_connection_errors_become_gateway_errors_pointing_at_init(http):
@@ -214,7 +214,7 @@ def test_connection_errors_become_gateway_errors_pointing_at_init(http):
     with pytest.raises(LLMError) as excinfo:
         build_client(max_retries=0).chat_complete(messages=[{"role": "user", "content": "hi"}])
 
-    assert "docpulse init" in (excinfo.value.hint or "")
+    assert "docopulse init" in (excinfo.value.hint or "")
 
 
 def test_api_key_is_redacted_from_error_bodies(http):
@@ -306,3 +306,26 @@ def test_probe_chat_reports_an_unusable_model(http):
 
     assert result["status"] == "error"
     assert "not found" in result["message"]
+
+
+def test_chat_complete_streaming_calls_on_chunk(http):
+    fake_stream_resp = MagicMock()
+    fake_stream_resp.is_error = False
+    fake_stream_resp.iter_lines.return_value = [
+        'data: {"choices": [{"delta": {"content": "Hello"}}]}',
+        'data: {"choices": [{"delta": {"content": " world"}}]}',
+        'data: {"choices": [{"delta": {"content": "!"}, "finish_reason": "stop"}]}',
+        "data: [DONE]",
+    ]
+    # Context manager mock for client.stream
+    http.stream.return_value.__enter__.return_value = fake_stream_resp
+
+    chunks = []
+    response = build_client().chat_complete(
+        messages=[{"role": "user", "content": "hi"}],
+        on_chunk=lambda c: chunks.append(c),
+    )
+
+    assert response.content == "Hello world!"
+    assert response.finish_reason == "stop"
+    assert chunks == ["Hello", " world", "!"]

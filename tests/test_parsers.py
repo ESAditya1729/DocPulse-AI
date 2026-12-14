@@ -1,15 +1,15 @@
-"""Test suite for DocPulse parsers and configuration."""
+"""Test suite for DocoPulse parsers and configuration."""
 
 from pathlib import Path
 
-from docpulse.config import Config, load_config, save_config
-from docpulse.parsers import parse_document
-from docpulse.parsers.markdown_parser import MarkdownParser
+from docopulse.config import Config, load_config, save_config
+from docopulse.parsers import parse_document
+from docopulse.parsers.markdown_parser import MarkdownParser
 
 
 def test_config_save_and_load(tmp_path: Path, monkeypatch):
     custom_cfg_path = tmp_path / "config.json"
-    monkeypatch.setenv("DOCPULSE_CONFIG_PATH", str(custom_cfg_path))
+    monkeypatch.setenv("DOCOPULSE_CONFIG_PATH", str(custom_cfg_path))
 
     cfg = Config(
         endpoint_url="https://gateway.example.com/v1",
@@ -31,10 +31,10 @@ def test_config_save_and_load(tmp_path: Path, monkeypatch):
 def test_markdown_parser(tmp_path: Path):
     sample_md = tmp_path / "sample.md"
     content = """# Introduction
-Welcome to DocPulse test doc.
+Welcome to DocoPulse test doc.
 
 ## Architecture
-DocPulse uses Typer and Rich.
+DocoPulse uses Typer and Rich.
 
 ## Data Processing
 Section extraction and token parsing.
