@@ -5,3 +5,4 @@ export default defineConfig({
   site: 'https://esaditya1729.github.io',
   base: '/DocoPulse-AI',
 });
+
