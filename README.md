@@ -1,7 +1,7 @@
 # DocoPulse
 
 <p align="center">
-  <img src="@@LOGO@@.png" alt="DocoPulse Logo" width="180" />
+  <img src="DocoPulse-Logo.png" alt="DocoPulse Logo" width="180" />
 </p>
 
 <p align="center">
