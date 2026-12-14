@@ -2,7 +2,7 @@
 import Base from '../layouts/Base.astro';
 import { featureGroups, updates } from '../data/site.js';
 
-const repo = 'https://github.com/ESAditya1729/DocPulse-AI';
+const repo = 'https://github.com/ESAditya1729/DocoPulse-AI';
 
 // Render `backticks` in update bodies as <code>.
 const withCode = (s) =>
@@ -39,7 +39,7 @@ const impLabel = { high: '● High', medium: '◑ Medium', low: '○ Low' };
 const diffLabel = { medium: '▲▲ Medium', advanced: '▲▲▲ Advanced', beginner: '▲ Beginner' };
 
 const installCmd = `git clone ${repo}.git
-cd DocPulse-AI
+cd DocoPulse-AI
 pip install -e .
 docopulse init`;
 ---
@@ -61,8 +61,8 @@ docopulse init`;
           <a class="btn ghost" href={repo}>Star on GitHub</a>
         </div>
         <div class="install">
-          <code>pip install git+https://github.com/ESAditya1729/DocPulse-AI.git</code>
-          <button type="button" class="copy" data-copy="pip install git+https://github.com/ESAditya1729/DocPulse-AI.git">Copy</button>
+          <code>pip install git+https://github.com/ESAditya1729/DocoPulse-AI.git</code>
+          <button type="button" class="copy" data-copy="pip install git+https://github.com/ESAditya1729/DocoPulse-AI.git">Copy</button>
         </div>
       </div>
 

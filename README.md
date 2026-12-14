@@ -11,7 +11,7 @@
 </p>
 
 <p align="center">
-  <a href="https://esaditya1729.github.io/DocPulse-AI/"><strong>Website &amp; release notes</strong></a>
+  <a href="https://esaditya1729.github.io/DocoPulse-AI/"><strong>Website &amp; release notes</strong></a>
 </p>
 
 `docopulse` is a CLI for structured document intelligence, learning, and research. Rather than just producing a free-form summary, DocoPulse breaks documents into **sections**, **concepts**, **prerequisites**, **equations**, **references**, and **grounded evidence**. It uses the **IBM ICA Gateway** or a hosted or local backend that implements **OpenAI-compatible Chat Completions**.
@@ -424,8 +424,8 @@ Both backends use the existing HTTP client; no new dependencies are required.
 
 ```bash
 # Clone and install with dev dependencies
-git clone <repo-url>
-cd DocPulse-AI
+git clone https://github.com/ESAditya1729/DocoPulse-AI.git
+cd DocoPulse-AI
 pip install -e ".[dev]"
 
 # Run the test suite
