@@ -1,10 +1,10 @@
-"""Prompts used across DocPulse commands."""
+"""Prompts used across DocoPulse commands."""
 
-JSON_SYSTEM_PROMPT = """You are DocPulse, a document intelligence engine.
+JSON_SYSTEM_PROMPT = """You are DocoPulse, a document intelligence engine.
 Output valid JSON only. Do not include markdown code fences, reasoning preambles, or conversational filler.
 Start directly with `{` and end with `}`."""
 
-SYSTEM_PROMPT = """You are DocPulse, a document intelligence engine.
+SYSTEM_PROMPT = """You are DocoPulse, a document intelligence engine.
 Output ONLY the requested Markdown document directly.
 Do NOT include conversational filler, meta-announcements, reasoning preambles (e.g. "Sure!", "Here is the study guide...", "Let me structure this..."), or closing pleasantries.
 Start immediately with the top-level Markdown header.
@@ -281,4 +281,25 @@ Document Content:
 \"\"\"{content}\"\"\"
 
 Question: {question}
+"""
+
+
+GLOSSARY_PROMPT = """Extract a comprehensive, structured glossary of technical terms, domain acronyms, and mathematical notation introduced or defined in the document.
+
+Output a JSON object with this exact structure:
+{{
+  "items": [
+    {{
+      "term": "Term, Acronym, or Symbol (e.g. 'Transformer', 'SGD', 'd_k', 'Attention')",
+      "definition": "Precise, contextual definition based on how the document uses it",
+      "category": "acronym | symbol | concept | general",
+      "relevant_sections": ["1", "2"]
+    }}
+  ]
+}}
+
+If no specific terms or symbols are defined, return {{"items": []}}.
+
+Document Content:
+\"\"\"{content}\"\"\"
 """

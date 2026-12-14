@@ -1,6 +1,6 @@
 """Lightweight local retrieval for grounding citations in source text.
 
-DocPulse's `ask --citations` used to trust the LLM's claims about where
+DocoPulse's `ask --citations` used to trust the LLM's claims about where
 evidence came from. This module indexes the parsed document with BM25 (a
 classic sparse retrieval ranking - no embeddings, no vector store, no extra
 dependencies) so that:
@@ -18,7 +18,7 @@ import re
 from collections import Counter
 from dataclasses import dataclass
 
-from docpulse.models import CitationEvidence, Section
+from docopulse.models import CitationEvidence, Section
 
 # Passage sizing for BM25 indexing. Sections larger than this are split on
 # line/sentence boundaries with a small overlap so a claim straddling a split

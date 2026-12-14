@@ -4,14 +4,14 @@ import json
 import re
 import sys
 
-from docpulse.models import (
+from docopulse.models import (
     ConceptItem,
     DocumentMapResult,
     DocumentMapSection,
     EquationItem,
     PrerequisiteItem,
 )
-from docpulse.renderers import _ensure_utf8, generate_document_map_mermaid, print_json, render_json
+from docopulse.renderers import _ensure_utf8, generate_document_map_mermaid, print_json, render_json
 
 # Mermaid accepts only these characters in a node identifier.
 VALID_NODE_ID = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
@@ -157,6 +157,31 @@ def test_render_json_handles_pydantic_models_and_dicts():
 
 def test_render_json_keeps_unicode_readable():
     assert "Σ" in render_json({"eq": "Σ x"})
+
+
+def test_render_glossary_text_smoke():
+    from docopulse.models import GlossaryItem, GlossaryResult
+    from docopulse.renderers import render_glossary_text
+
+    result = GlossaryResult(
+        document="paper.pdf",
+        items=[
+            GlossaryItem(
+                term="SGD",
+                definition="Stochastic Gradient Descent optimizer.",
+                category="acronym",
+                relevant_sections=[1, 2],
+            ),
+            GlossaryItem(
+                term="d_k",
+                definition="Dimension of key vectors in self-attention.",
+                category="symbol",
+                relevant_sections=["3.2"],
+            ),
+        ],
+    )
+    # Smoke test: confirms no exception during table building and rendering
+    render_glossary_text(result)
 
 
 # --- Machine-readable output must survive a pipe ---------------------------

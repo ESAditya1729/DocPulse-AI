@@ -1,6 +1,6 @@
 """Tests for math equation extraction and Unicode prettification."""
 
-from docpulse.mathbox import extract_equations, prettify_math, split_segments
+from docopulse.mathbox import extract_equations, prettify_math, split_segments
 
 
 def test_extract_inline_and_block_equations():

@@ -1,7 +1,7 @@
 """Unit tests for BM25 retrieval and citation verification."""
 
-from docpulse.models import CitationEvidence, Section
-from docpulse.retrieval import (
+from docopulse.models import CitationEvidence, Section
+from docopulse.retrieval import (
     PASSAGE_MAX_CHARS,
     BM25Index,
     build_passages,

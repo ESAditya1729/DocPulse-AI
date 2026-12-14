@@ -5,6 +5,7 @@ import io
 import json
 import re
 import sys
+import sys as _sys
 from pathlib import Path
 from typing import Any
 
@@ -17,19 +18,19 @@ from rich.table import Table
 from rich.text import Text
 from rich.tree import Tree
 
-from docpulse.mathbox import prettify_math, split_segments
-from docpulse.models import (
+from docopulse.mathbox import prettify_math, split_segments
+from docopulse.models import (
     AnswerWithEvidence,
     ConceptIndexResult,
     DocumentComparisonResult,
     DocumentMapResult,
     EquationResult,
+    GlossaryResult,
     PrerequisiteResult,
     StudyModeResult,
 )
 
-import os as _os
-import sys as _sys
+
 def _create_console(stderr=False):
     try:
         return Console(stderr=stderr, legacy_windows=False)
@@ -38,6 +39,8 @@ def _create_console(stderr=False):
             return Console(stderr=stderr)
         except Exception:
             return Console(stderr=stderr, file=_sys.stderr if stderr else _sys.stdout)
+
+
 console = _create_console()
 # Shared panel width: every card lines up on the same right edge instead of
 # shrinking to its own content. Rich clamps it to the terminal on narrow windows.
@@ -95,7 +98,7 @@ def render_json(data: Any) -> str:
 
 
 def _ensure_utf8(stream: Any) -> None:
-    """Make a stream able to carry the unicode DocPulse deals in.
+    """Make a stream able to carry the unicode DocoPulse deals in.
 
     On Windows, a redirected stdout is encoded with the legacy ANSI code page
     (cp1252 on most installs), so writing a single Sigma or integral sign raises
@@ -251,6 +254,66 @@ def render_prerequisites_text(result: PrerequisiteResult) -> None:
             Text(p.needed_for) if p.needed_for else "[dim]—[/dim]",
             sections_str,
             Text(deps_str) if p.dependencies else deps_str,
+        )
+
+    console.print(table)
+
+
+# ---------------------------------------------------------------------------
+# Glossary Renderer
+# ---------------------------------------------------------------------------
+
+_CATEGORY_BADGE = {
+    "acronym": "[bold magenta]Acronym[/bold magenta]",
+    "symbol": "[bold yellow]Symbol[/bold yellow]",
+    "concept": "[bold cyan]Concept[/bold cyan]",
+    "general": "[dim]General[/dim]",
+}
+
+
+def render_glossary_text(result: GlossaryResult) -> None:
+    """Render glossary index as a structured table with term categories and sections."""
+    if not result.items:
+        console.print("[yellow]No glossary terms identified in the document.[/yellow]")
+        return
+
+    table_width = min(console.width, 120)
+    total = len(result.items)
+    console.print(
+        Panel(
+            f"[bold white]{result.document}[/bold white]\n"
+            f"[dim]{total} term{'s' if total != 1 else ''} indexed in glossary[/dim]",
+            title="[bold cyan]Glossary & Notation Index[/bold cyan]",
+            border_style="cyan",
+            width=table_width,
+            padding=(0, 2),
+        )
+    )
+
+    table = Table(
+        box=box.ROUNDED,
+        border_style="cyan",
+        header_style="bold cyan",
+        show_lines=True,
+        width=table_width,
+        padding=(0, 1),
+    )
+    table.add_column("#", justify="right", style="dim", no_wrap=True)
+    table.add_column("Term / Notation", style="bold", min_width=14, overflow="fold")
+    table.add_column("Category", no_wrap=True)
+    table.add_column("Definition", min_width=20, overflow="fold")
+    table.add_column("Sections", min_width=8, overflow="fold")
+
+    for idx, item in enumerate(result.items, start=1):
+        cat_key = item.category.lower().strip()
+        badge = _CATEGORY_BADGE.get(cat_key, f"[cyan]{item.category.capitalize()}[/cyan]")
+        sections_str = ", ".join(f"§{s}" for s in item.relevant_sections) if item.relevant_sections else "[dim]—[/dim]"
+        table.add_row(
+            str(idx),
+            Text(item.term),
+            badge,
+            Text(item.definition),
+            sections_str,
         )
 
     console.print(table)
@@ -801,7 +864,7 @@ def render_anki_preview(
         steps.append("Save it with ")
         steps.append("--output deck.tsv", style="bold cyan")
         steps.append(" or redirect: ")
-        steps.append("docpulse anki <doc> > deck.tsv", style="bold cyan")
+        steps.append("docopulse anki <doc> > deck.tsv", style="bold cyan")
     steps.append("\n\n")
     separator = "Comma" if fmt == "csv" else "Tab"
     steps.append("Import into Anki\n", style="bold")
@@ -818,7 +881,7 @@ def render_anki_preview(
         console.print(Panel(steps, title="[bold]Next steps[/bold]", title_align="left", border_style="green", padding=(0, 2)))
     except Exception:
         console.print("\nNext steps:")
-        console.print(f"  1. File > Import, choose the deck file")
+        console.print("  1. File > Import, choose the deck file")
         console.print(f"  2. Set field separator to {separator}")
         if fmt == "tsv":
             console.print('  3. Tick "Allow HTML in fields" (multi-line cards use <br>)')

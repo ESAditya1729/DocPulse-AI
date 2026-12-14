@@ -41,11 +41,11 @@ const diffLabel = { medium: '▲▲ Medium', advanced: '▲▲▲ Advanced', beg
 const installCmd = `git clone ${repo}.git
 cd DocPulse-AI
 pip install -e .
-docpulse init`;
+docopulse init`;
 ---
 <Base
-  title="DocPulse — structured document intelligence for the terminal"
-  description="DocPulse is a CLI that turns papers and docs into concepts, prerequisites, equations, study guides and grounded answers."
+  title="DocoPulse — structured document intelligence for the terminal"
+  description="DocoPulse is a CLI that turns papers and docs into concepts, prerequisites, equations, study guides and grounded answers."
 >
   <main>
     <!-- ================= HERO ================= -->
@@ -54,7 +54,7 @@ docpulse init`;
         <p class="pill"><span class="dot"></span> Open source CLI · MIT</p>
         <h1>Read documents <span class="grad-text">the&nbsp;structured&nbsp;way.</span></h1>
         <p class="lede">
-          DocPulse turns papers and docs into <strong>concepts</strong>, <strong>prerequisites</strong>, <strong>equations</strong> and <strong>grounded, verified answers</strong> — right in your terminal.
+          DocoPulse turns papers and docs into <strong>concepts</strong>, <strong>prerequisites</strong>, <strong>equations</strong> and <strong>grounded, verified answers</strong> — right in your terminal.
         </p>
         <div class="cta">
           <a class="btn primary" href="#quickstart">Get started</a>
@@ -66,12 +66,12 @@ docpulse init`;
         </div>
       </div>
 
-      <div class="terminal" role="img" aria-label="Example output of the docpulse prerequisites command">
+      <div class="terminal" role="img" aria-label="Example output of the docopulse prerequisites command">
         <div class="term-bar">
           <span class="d r"></span><span class="d y"></span><span class="d g"></span>
           <span class="term-title">~/papers</span>
         </div>
-        <pre class="term-body"><span class="p">$</span> docpulse prerequisites attention.pdf
+        <pre class="term-body"><span class="p">$</span> docopulse prerequisites attention.pdf
 
 <span class="box">╭──────────────── Prerequisites ────────────────╮</span>
 <span class="box">│</span> <b>attention.pdf</b>                                 <span class="box">│</span>
@@ -142,7 +142,7 @@ docpulse init`;
       <p class="eyebrow">Spotlight</p>
       <h2 class="section-title">Prerequisites at a glance</h2>
       <p class="section-sub">
-        <code>docpulse prerequisites paper.pdf</code> lists everything you should know first in a single table,
+        <code>docopulse prerequisites paper.pdf</code> lists everything you should know first in a single table,
         sorted by importance.
       </p>
       <div class="table-wrap">
@@ -184,15 +184,15 @@ docpulse init`;
       <div class="codeblock">
         <div class="code-head">
           <span>Try it</span>
-          <button type="button" class="copy" data-copy={'docpulse analyze paper.pdf\ndocpulse prerequisites paper.pdf\ndocpulse ask paper.pdf "Why is the attention score scaled?" --citations'}>Copy</button>
+          <button type="button" class="copy" data-copy={'docopulse analyze paper.pdf\ndocopulse prerequisites paper.pdf\ndocopulse ask paper.pdf "Why is the attention score scaled?" --citations'}>Copy</button>
         </div>
-        <pre><code>docpulse analyze paper.pdf
-docpulse prerequisites paper.pdf
-docpulse ask paper.pdf "Why is the attention score scaled?" --citations</code></pre>
+        <pre><code>docopulse analyze paper.pdf
+docopulse prerequisites paper.pdf
+docopulse ask paper.pdf "Why is the attention score scaled?" --citations</code></pre>
       </div>
 
       <p class="section-sub">
-        Run <code>docpulse doctor</code> any time to verify your setup. The full CLI reference is in the <a href={`${repo}#readme`}>README</a>.
+        Run <code>docopulse doctor</code> any time to verify your setup. The full CLI reference is in the <a href={`${repo}#readme`}>README</a>.
       </p>
     </section>
 
@@ -200,7 +200,7 @@ docpulse ask paper.pdf "Why is the attention score scaled?" --citations</code></
     <section id="updates">
       <p class="eyebrow">Changelog</p>
       <h2 class="section-title">What's new</h2>
-      <p class="section-sub">Recent improvements to DocPulse.</p>
+      <p class="section-sub">Recent improvements to DocoPulse.</p>
       <ol class="timeline">
         {updates.map((u) => (
           <li>

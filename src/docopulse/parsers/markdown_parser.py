@@ -3,7 +3,7 @@
 import re
 from pathlib import Path
 
-from docpulse.parsers.base import DocumentParser, ParsedDocument, Section
+from docopulse.parsers.base import DocumentParser, ParsedDocument, Section
 
 
 class MarkdownParser(DocumentParser):

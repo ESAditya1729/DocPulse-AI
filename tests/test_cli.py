@@ -4,8 +4,8 @@ from unittest.mock import MagicMock, patch
 
 from typer.testing import CliRunner
 
-from docpulse.cli import app
-from docpulse.llm import LLMResponse
+from docopulse.cli import app
+from docopulse.llm import LLMResponse
 
 runner = CliRunner()
 
@@ -13,13 +13,13 @@ runner = CliRunner()
 def test_cli_version():
     result = runner.invoke(app, ["--version"])
     assert result.exit_code == 0
-    assert "DocPulse version" in result.output
+    assert "DocoPulse version" in result.output
 
 
 def test_cli_help():
     result = runner.invoke(app, ["--help"])
     assert result.exit_code == 0
-    assert "DocPulse" in result.output
+    assert "DocoPulse" in result.output
     assert "analyze" in result.output
     assert "concepts" in result.output
     assert "prerequisites" in result.output
@@ -33,7 +33,7 @@ def test_cli_help():
     assert "init" in result.output
 
 
-@patch("docpulse.cli.ICAGatewayClient")
+@patch("docopulse.cli.ICAGatewayClient")
 def test_cli_analyze_command(mock_client_cls, tmp_path):
     sample_file = tmp_path / "test.md"
     sample_file.write_text("# Section 1\nHello World", encoding="utf-8")
@@ -50,7 +50,7 @@ def test_cli_analyze_command(mock_client_cls, tmp_path):
     assert "Executive Summary" in result.output
 
 
-@patch("docpulse.cli.ICAGatewayClient")
+@patch("docopulse.cli.ICAGatewayClient")
 def test_cli_analyze_large_document_is_chunked_not_truncated(mock_client_cls, tmp_path):
     
     sample_file = tmp_path / "big.md"
@@ -74,7 +74,7 @@ def test_cli_analyze_large_document_is_chunked_not_truncated(mock_client_cls, tm
     assert mock_client.chat_complete.call_count > 1
 
 
-@patch("docpulse.cli.ICAGatewayClient")
+@patch("docopulse.cli.ICAGatewayClient")
 def test_cli_analyze_second_run_served_from_cache(mock_client_cls, tmp_path):
     
     sample_file = tmp_path / "test.md"
@@ -94,11 +94,11 @@ def test_cli_analyze_second_run_served_from_cache(mock_client_cls, tmp_path):
     mock_client.chat_complete.assert_called_once()
 
 
-@patch("docpulse.cli.ICAGatewayClient")
+@patch("docopulse.cli.ICAGatewayClient")
 def test_cli_ask_one_shot(mock_client_cls, tmp_path):
     
     sample_file = tmp_path / "test.md"
-    sample_file.write_text("# Section 1\nDocPulse uses Typer and Rich.", encoding="utf-8")
+    sample_file.write_text("# Section 1\nDocoPulse uses Typer and Rich.", encoding="utf-8")
 
     mock_client = MagicMock()
     mock_client.chat_complete.return_value = LLMResponse(content="It uses Typer and Rich.", model="m")
@@ -111,11 +111,11 @@ def test_cli_ask_one_shot(mock_client_cls, tmp_path):
     mock_client.chat_complete.assert_called_once()
 
 
-@patch("docpulse.cli.ICAGatewayClient")
+@patch("docopulse.cli.ICAGatewayClient")
 def test_cli_ask_interactive_session(mock_client_cls, tmp_path):
     
     sample_file = tmp_path / "test.md"
-    sample_file.write_text("# Section 1\nDocPulse uses Typer and Rich.", encoding="utf-8")
+    sample_file.write_text("# Section 1\nDocoPulse uses Typer and Rich.", encoding="utf-8")
 
     mock_client = MagicMock()
     mock_client.chat_complete.return_value = LLMResponse(content="Answer text.", model="m")
@@ -129,7 +129,7 @@ def test_cli_ask_interactive_session(mock_client_cls, tmp_path):
     mock_client.chat_complete.assert_called_once()
 
 
-@patch("docpulse.cli.ICAGatewayClient")
+@patch("docopulse.cli.ICAGatewayClient")
 def test_cli_init_command(mock_client_cls, tmp_path):
     mock_client = MagicMock()
     mock_client.check_health.return_value = {
@@ -149,7 +149,7 @@ def test_cli_init_command(mock_client_cls, tmp_path):
     assert "Connection successful!" in result.output
 
 
-@patch("docpulse.cli.ICAGatewayClient")
+@patch("docopulse.cli.ICAGatewayClient")
 def test_cli_init_warns_on_unknown_model_but_allows_override(mock_client_cls, tmp_path):
     
 
@@ -168,7 +168,7 @@ def test_cli_init_warns_on_unknown_model_but_allows_override(mock_client_cls, tm
     assert "Configuration saved" in result.output
 
 
-@patch("docpulse.cli.ICAGatewayClient")
+@patch("docopulse.cli.ICAGatewayClient")
 def test_cli_init_accepts_known_model_without_warning(mock_client_cls, tmp_path):
     
 
@@ -186,7 +186,7 @@ def test_cli_init_accepts_known_model_without_warning(mock_client_cls, tmp_path)
     assert "Configuration saved" in result.output
 
 
-@patch("docpulse.cli.ICAGatewayClient")
+@patch("docopulse.cli.ICAGatewayClient")
 def test_cli_concepts_command_text_and_json(mock_client_cls, tmp_path):
     
     sample_file = tmp_path / "test.md"
@@ -215,7 +215,7 @@ def test_cli_concepts_command_text_and_json(mock_client_cls, tmp_path):
     assert "Multi-Head Attention" in res_filtered.output
 
 
-@patch("docpulse.cli.ICAGatewayClient")
+@patch("docopulse.cli.ICAGatewayClient")
 def test_cli_prerequisites_command(mock_client_cls, tmp_path, monkeypatch):
     # The table wraps cell text on narrow terminals; give it room.
     monkeypatch.setenv("COLUMNS", "120")
@@ -237,7 +237,37 @@ def test_cli_prerequisites_command(mock_client_cls, tmp_path, monkeypatch):
     assert "Matrix calculus" in res.output
 
 
-@patch("docpulse.cli.ICAGatewayClient")
+@patch("docopulse.cli.ICAGatewayClient")
+def test_cli_glossary_command(mock_client_cls, tmp_path, monkeypatch):
+    monkeypatch.setenv("COLUMNS", "120")
+    sample_file = tmp_path / "test.md"
+    sample_file.write_text("# Transformer paper\nIntroduces SGD and Attention.", encoding="utf-8")
+
+    mock_client = MagicMock()
+    mock_client.chat_complete.return_value = LLMResponse(
+        content='{"items": [{"term": "SGD", "definition": "Stochastic Gradient Descent", "category": "acronym", "relevant_sections": [1]}, {"term": "Attention", "definition": "Alignment mechanism", "category": "concept", "relevant_sections": [2]}]}',
+        model="m",
+    )
+    mock_client_cls.return_value = mock_client
+
+    # Text mode
+    res_text = runner.invoke(app, ["glossary", str(sample_file)])
+    assert res_text.exit_code == 0
+    assert "SGD" in res_text.output
+    assert "Attention" in res_text.output
+
+    # JSON mode
+    res_json = runner.invoke(app, ["glossary", str(sample_file), "--format", "json"])
+    assert res_json.exit_code == 0
+    assert '"term": "SGD"' in res_json.output
+
+    # Term filter
+    res_filtered = runner.invoke(app, ["glossary", str(sample_file), "--term", "sgd"])
+    assert res_filtered.exit_code == 0
+    assert "SGD" in res_filtered.output
+
+
+@patch("docopulse.cli.ICAGatewayClient")
 def test_cli_equations_command(mock_client_cls, tmp_path):
     
     sample_file = tmp_path / "test.md"
@@ -256,7 +286,7 @@ def test_cli_equations_command(mock_client_cls, tmp_path):
     assert "Mass-energy equivalence" in res.output
 
 
-@patch("docpulse.cli.ICAGatewayClient")
+@patch("docopulse.cli.ICAGatewayClient")
 def test_cli_map_command_text_json_mermaid(mock_client_cls, tmp_path):
     
     sample_file = tmp_path / "test.md"
@@ -304,7 +334,7 @@ def test_cli_map_command_text_json_mermaid(mock_client_cls, tmp_path):
     assert "subgraph References" in res_mermaid.output
 
 
-@patch("docpulse.cli.ICAGatewayClient")
+@patch("docopulse.cli.ICAGatewayClient")
 def test_cli_compare_command(mock_client_cls, tmp_path):
     
     f1 = tmp_path / "doc1.md"
@@ -326,7 +356,7 @@ def test_cli_compare_command(mock_client_cls, tmp_path):
     assert "Self-Attention" in res.output
 
 
-@patch("docpulse.cli.ICAGatewayClient")
+@patch("docopulse.cli.ICAGatewayClient")
 def test_cli_study_command(mock_client_cls, tmp_path):
     
     sample_file = tmp_path / "test.md"
@@ -346,15 +376,15 @@ def test_cli_study_command(mock_client_cls, tmp_path):
     assert "What is Q?" in res.output
 
 
-@patch("docpulse.cli.ICAGatewayClient")
+@patch("docopulse.cli.ICAGatewayClient")
 def test_cli_ask_with_citations(mock_client_cls, tmp_path):
     
     sample_file = tmp_path / "test.md"
-    sample_file.write_text("# Section 1\nDocPulse supports citations.", encoding="utf-8")
+    sample_file.write_text("# Section 1\nDocoPulse supports citations.", encoding="utf-8")
 
     mock_client = MagicMock()
     mock_client.chat_complete.return_value = LLMResponse(
-        content='{"answer": "It provides grounded citations.", "evidence": [{"section": "1", "section_title": "Section 1", "excerpt": "DocPulse supports citations"}]}',
+        content='{"answer": "It provides grounded citations.", "evidence": [{"section": "1", "section_title": "Section 1", "excerpt": "DocoPulse supports citations"}]}',
         model="m",
     )
     mock_client_cls.return_value = mock_client
@@ -367,18 +397,18 @@ def test_cli_ask_with_citations(mock_client_cls, tmp_path):
     assert "✓ verified" in res.output
 
 
-@patch("docpulse.cli.ICAGatewayClient")
+@patch("docopulse.cli.ICAGatewayClient")
 def test_cli_ask_citations_json_reports_verification_and_retrieval(mock_client_cls, tmp_path):
     sample_file = tmp_path / "test.md"
     sample_file.write_text(
-        "# Section 1\nDocPulse supports citations.\n\n# Other\nUnrelated content here.",
+        "# Section 1\nDocoPulse supports citations.\n\n# Other\nUnrelated content here.",
         encoding="utf-8",
     )
 
     mock_client = MagicMock()
     mock_client.chat_complete.return_value = LLMResponse(
         content='{"answer": "Yes.", "evidence": ['
-        '{"section": "1", "section_title": "Section 1", "excerpt": "DocPulse supports citations"}, '
+        '{"section": "1", "section_title": "Section 1", "excerpt": "DocoPulse supports citations"}, '
         '{"section": "42", "excerpt": "a claim that appears nowhere in this document"}]}',
         model="m",
     )
@@ -396,7 +426,7 @@ def test_cli_ask_citations_json_reports_verification_and_retrieval(mock_client_c
     assert "relevance" in sent_prompt
 
 
-@patch("docpulse.cli.ICAGatewayClient")
+@patch("docopulse.cli.ICAGatewayClient")
 def test_cli_anki_export_file_and_stdout(mock_client_cls, tmp_path):
     sample_file = tmp_path / "test.md"
     sample_file.write_text("# Doc\nLearning content.", encoding="utf-8")
@@ -434,7 +464,7 @@ def test_cli_anki_export_file_and_stdout(mock_client_cls, tmp_path):
     assert "Better context" in csv_text
 
 
-@patch("docpulse.cli.ICAGatewayClient")
+@patch("docopulse.cli.ICAGatewayClient")
 def test_cli_anki_rejects_unknown_format(mock_client_cls, tmp_path):
     sample_file = tmp_path / "test.md"
     sample_file.write_text("# Doc\nContent.", encoding="utf-8")
@@ -444,7 +474,7 @@ def test_cli_anki_rejects_unknown_format(mock_client_cls, tmp_path):
     assert "Unsupported deck format" in res.output
 
 
-@patch("docpulse.cli.ICAGatewayClient")
+@patch("docopulse.cli.ICAGatewayClient")
 def test_cli_drill_session_scores_hits_and_misses(mock_client_cls, tmp_path):
     sample_file = tmp_path / "test.md"
     sample_file.write_text("# Doc\nLearning content.", encoding="utf-8")
@@ -467,7 +497,7 @@ def test_cli_drill_session_scores_hits_and_misses(mock_client_cls, tmp_path):
     assert "50%" in res.output
 
 
-@patch("docpulse.cli.ICAGatewayClient")
+@patch("docopulse.cli.ICAGatewayClient")
 def test_cli_drill_skip_and_quit(mock_client_cls, tmp_path):
     sample_file = tmp_path / "test.md"
     sample_file.write_text("# Doc\nLearning content.", encoding="utf-8")
@@ -488,7 +518,7 @@ def test_cli_drill_skip_and_quit(mock_client_cls, tmp_path):
 
 
 def test_cli_cache_status_and_clear(tmp_path):
-    from docpulse.cache import get_cache_dir
+    from docopulse.cache import get_cache_dir
 
     cache_dir = get_cache_dir()
     cache_dir.mkdir(parents=True, exist_ok=True)
@@ -513,7 +543,7 @@ def test_cli_cache_status_and_clear(tmp_path):
     assert "Entries" in res_empty.output and "0 (" in res_empty.output
 
 
-@patch("docpulse.cli.ICAGatewayClient")
+@patch("docopulse.cli.ICAGatewayClient")
 def test_cli_doctor_all_checks_pass(mock_client_cls, tmp_path):
     mock_client = MagicMock()
     mock_client.check_health.return_value = {
@@ -526,7 +556,7 @@ def test_cli_doctor_all_checks_pass(mock_client_cls, tmp_path):
 
     res = runner.invoke(app, ["doctor"])
     assert res.exit_code == 0
-    assert "DocPulse Doctor" in res.output
+    assert "DocoPulse Doctor" in res.output
     assert "All checks passed" in res.output
 
     res_json = runner.invoke(app, ["doctor", "--format", "json"])
@@ -535,7 +565,7 @@ def test_cli_doctor_all_checks_pass(mock_client_cls, tmp_path):
     assert '"name": "gateway"' in res_json.output
 
 
-@patch("docpulse.cli.ICAGatewayClient")
+@patch("docopulse.cli.ICAGatewayClient")
 def test_cli_doctor_no_network_skips_gateway(mock_client_cls, tmp_path):
     res = runner.invoke(app, ["doctor", "--no-network"])
     assert res.exit_code == 0
@@ -543,7 +573,7 @@ def test_cli_doctor_no_network_skips_gateway(mock_client_cls, tmp_path):
     mock_client_cls.return_value.check_health.assert_not_called()
 
 
-@patch("docpulse.cli.ICAGatewayClient")
+@patch("docopulse.cli.ICAGatewayClient")
 def test_cli_doctor_gateway_failure_exits_3(mock_client_cls, tmp_path):
     mock_client = MagicMock()
     mock_client.check_health.return_value = {"status": "error", "message": "boom", "code": None}
@@ -555,7 +585,7 @@ def test_cli_doctor_gateway_failure_exits_3(mock_client_cls, tmp_path):
 
 
 def test_cli_doctor_invalid_config_exits_2(tmp_path, monkeypatch):
-    monkeypatch.setenv("DOCPULSE_CONFIG_PATH", str(tmp_path / "does_not_exist.json"))
+    monkeypatch.setenv("DOCOPULSE_CONFIG_PATH", str(tmp_path / "does_not_exist.json"))
 
     res = runner.invoke(app, ["doctor", "--no-network"])
     assert res.exit_code == 2

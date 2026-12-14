@@ -1,6 +1,6 @@
 """Tests for chunked map-reduce preparation of large documents."""
 
-from docpulse.longdoc import (
+from docopulse.longdoc import (
     CHUNK_OVERLAP,
     CHUNK_SIZE,
     DIRECT_THRESHOLD,
@@ -103,3 +103,28 @@ def test_prepare_content_caps_at_max_chunks_and_flags_truncation():
 def test_overlap_constant_is_smaller_than_chunk_size():
     # Sanity check on the module defaults themselves.
     assert 0 < CHUNK_OVERLAP < CHUNK_SIZE
+
+
+def test_prepare_content_concurrent_execution():
+    import time
+
+    def slow_generate(chunk, index, total):
+        time.sleep(0.02)
+        return f"concurrent-notes-{index}"
+
+    paragraphs = [("p" * (CHUNK_SIZE - 100)) for _ in range(4)]
+    long_text = "\n\n".join(paragraphs)
+
+    progress = []
+    prepared = prepare_content(
+        slow_generate,
+        long_text,
+        on_progress=lambda i, n: progress.append((i, n)),
+        max_workers=4,
+    )
+
+    assert prepared.chunked is True
+    assert prepared.chunk_count == 4
+    assert len(progress) == 4
+    for i in range(1, 5):
+        assert f"[Excerpt {i}/4]\nconcurrent-notes-{i}" in prepared.text

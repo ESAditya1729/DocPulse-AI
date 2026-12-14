@@ -3,9 +3,9 @@
 import json
 from unittest.mock import MagicMock
 
-from docpulse.cache import _cache_key, get_cache_dir, get_cached_or_generate
-from docpulse.config import Config
-from docpulse.llm import LLMResponse
+from docopulse.cache import _cache_key, get_cache_dir, get_cached_or_generate
+from docopulse.config import Config
+from docopulse.llm import LLMResponse
 
 
 def make_client(content: str, finish_reason: str | None = None) -> MagicMock:
@@ -16,7 +16,7 @@ def make_client(content: str, finish_reason: str | None = None) -> MagicMock:
 
 def test_cache_dir_respects_env_override(monkeypatch, tmp_path):
     custom = tmp_path / "my-cache"
-    monkeypatch.setenv("DOCPULSE_CACHE_DIR", str(custom))
+    monkeypatch.setenv("DOCOPULSE_CACHE_DIR", str(custom))
     assert get_cache_dir() == custom
 
 

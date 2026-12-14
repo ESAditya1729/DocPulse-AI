@@ -4,8 +4,8 @@ import json
 import re
 from typing import Any
 
-from docpulse.mathbox import prettify_math
-from docpulse.models import (
+from docopulse.mathbox import prettify_math
+from docopulse.models import (
     AnswerWithEvidence,
     CitationEvidence,
     ConceptIndexResult,
@@ -17,6 +17,8 @@ from docpulse.models import (
     EquationResult,
     EquationVariable,
     FlashcardItem,
+    GlossaryItem,
+    GlossaryResult,
     ParsedDocument,
     PrerequisiteItem,
     PrerequisiteResult,
@@ -511,3 +513,52 @@ def parse_answer_with_citations(
         return AnswerWithEvidence(answer=answer, evidence=ev_list)
 
     return AnswerWithEvidence(answer=raw_response.strip(), evidence=[])
+
+
+# ---------------------------------------------------------------------------
+# Glossary and Notation Analyzer
+# ---------------------------------------------------------------------------
+
+
+def parse_glossary_response(
+    raw_response: str, doc_name: str, warnings: list[str] | None = None
+) -> GlossaryResult:
+    """Parse JSON response containing document glossary items into a GlossaryResult."""
+    data = _extract_json_block(raw_response)
+    _collect_warnings(data, raw_response, warnings, UNPARSEABLE_JSON_WARNING)
+
+    items: list[GlossaryItem] = []
+    if isinstance(data, dict):
+        raw_items = data.get("items") or data.get("glossary") or []
+        if isinstance(raw_items, list):
+            for entry in raw_items:
+                if not isinstance(entry, dict):
+                    continue
+                term = str(entry.get("term") or entry.get("name") or "").strip()
+                if not term:
+                    continue
+                definition = str(entry.get("definition") or entry.get("description") or "").strip()
+                category = str(entry.get("category") or "general").strip().lower()
+                if category not in {"acronym", "symbol", "concept", "general"}:
+                    category = "general"
+
+                sections_raw = entry.get("relevant_sections") or entry.get("sections") or []
+                if isinstance(sections_raw, list):
+                    sections = [str(s).strip() for s in sections_raw if s is not None and str(s).strip()]
+                elif sections_raw is not None and str(sections_raw).strip():
+                    sections = [str(sections_raw).strip()]
+                else:
+                    sections = []
+
+                items.append(
+                    GlossaryItem(
+                        term=term,
+                        definition=definition,
+                        category=category,
+                        relevant_sections=sections,
+                    )
+                )
+
+    # Sort alphabetically by term (case-insensitive)
+    items = sorted(items, key=lambda x: x.term.lower())
+    return GlossaryResult(document=doc_name, items=items, warnings=warnings or [])

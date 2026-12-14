@@ -2,17 +2,18 @@
 
 import json
 
-from docpulse.analyzers import (
+from docopulse.analyzers import (
     build_document_map_result,
     parse_answer_with_citations,
     parse_comparison_response,
     parse_concepts_response,
     parse_equations_response,
+    parse_glossary_response,
     parse_prerequisites_response,
     parse_sources_response,
     parse_study_response,
 )
-from docpulse.models import ParsedDocument, Section
+from docopulse.models import ParsedDocument, Section
 
 
 def test_parse_concepts_valid_json():
@@ -188,7 +189,7 @@ def test_parse_study_response_with_null_options():
 
 
 def test_build_document_map_and_mermaid():
-    from docpulse.renderers import generate_document_map_mermaid
+    from docopulse.renderers import generate_document_map_mermaid
 
     doc = ParsedDocument(
         file_path="paper.pdf",  # type: ignore
@@ -217,6 +218,35 @@ def test_build_document_map_and_mermaid():
     assert "paper.pdf" in mermaid
     assert "Attention" in mermaid
     assert "Linear Algebra" in mermaid
+
+
+def test_parse_glossary_valid_json():
+    json_str = json.dumps(
+        {
+            "items": [
+                {
+                    "term": "SGD",
+                    "definition": "Stochastic Gradient Descent optimizer.",
+                    "category": "acronym",
+                    "relevant_sections": [1, 3],
+                },
+                {
+                    "term": "Attention",
+                    "definition": "A mechanism for computing sequence alignments.",
+                    "category": "concept",
+                    "relevant_sections": ["2"],
+                },
+            ]
+        }
+    )
+    res = parse_glossary_response(json_str, "test.pdf")
+    assert res.document == "test.pdf"
+    assert len(res.items) == 2
+    # Alphabetical sorting
+    assert res.items[0].term == "Attention"
+    assert res.items[1].term == "SGD"
+    assert res.items[1].category == "acronym"
+    assert res.items[1].relevant_sections == ["1", "3"]
 
 
 def test_parse_answer_with_citations_json():

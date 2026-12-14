@@ -25,8 +25,8 @@ htmlcov/
 .idea/
 .DS_Store
 
-# DocPulse local config (contains API key) — never commit this
-.docpulse/
+# DocoPulse local config (contains API key) — never commit this
+.docopulse/
 config.json
 
 #do not include the additional documentation files generated

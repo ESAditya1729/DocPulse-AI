@@ -11,10 +11,10 @@ import os
 from pathlib import Path
 from typing import Any, NamedTuple
 
-from docpulse.config import Config
-from docpulse.llm import ICAGatewayClient, LLMResponse
+from docopulse.config import Config
+from docopulse.llm import ICAGatewayClient, LLMResponse
 
-DEFAULT_CACHE_DIR = Path.home() / ".docpulse" / "cache"
+DEFAULT_CACHE_DIR = Path.home() / ".docopulse" / "cache"
 
 
 class LLMOutcome(NamedTuple):
@@ -29,7 +29,7 @@ class LLMOutcome(NamedTuple):
 
 def get_cache_dir() -> Path:
     """Return the cache directory, allowing override via env var."""
-    custom_path = os.getenv("DOCPULSE_CACHE_DIR")
+    custom_path = os.getenv("DOCOPULSE_CACHE_DIR")
     if custom_path:
         return Path(custom_path)
     return DEFAULT_CACHE_DIR
@@ -108,6 +108,7 @@ def get_cached_or_generate(
     system_prompt: str | None,
     messages: list[dict],
     use_cache: bool = True,
+    on_chunk: Any = None,
 ) -> LLMOutcome:
     """Return an LLMOutcome. Bypasses lookup/store entirely when use_cache is False.
 
@@ -115,15 +116,24 @@ def get_cached_or_generate(
     half an answer would make `--max-tokens 4096` a no-op on the next run,
     because the incomplete response would be served straight back.
     """
+    kwargs: dict[str, Any] = {"system_prompt": system_prompt, "messages": messages}
+    if on_chunk is not None:
+        kwargs["on_chunk"] = on_chunk
+
     if not use_cache:
-        return _to_outcome(client.chat_complete(system_prompt=system_prompt, messages=messages), was_cached=False)
+        return _to_outcome(
+            client.chat_complete(**kwargs),
+            was_cached=False,
+        )
 
     key = _cache_key(config, system_prompt, messages)
     cached = _load(key)
     if cached is not None:
+        if on_chunk is not None:
+            on_chunk(cached.content)
         return cached
 
-    response = client.chat_complete(system_prompt=system_prompt, messages=messages)
+    response = client.chat_complete(**kwargs)
     if not response.truncated:
         _store(key, response)
     return _to_outcome(response, was_cached=False)

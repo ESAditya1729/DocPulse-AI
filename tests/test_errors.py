@@ -2,14 +2,14 @@
 
 import pytest
 
-from docpulse.errors import (
+from docopulse.errors import (
     EXIT_DOCUMENT,
     EXIT_GATEWAY,
     EXIT_INTERNAL,
     EXIT_NO_RESULT,
     EXIT_USAGE,
     ConfigError,
-    DocPulseError,
+    DocoPulseError,
     DocumentError,
     EmptyResultError,
     LLMError,
@@ -27,7 +27,7 @@ from docpulse.errors import (
         (TruncatedResponseError, EXIT_GATEWAY),
         (DocumentError, EXIT_DOCUMENT),
         (EmptyResultError, EXIT_NO_RESULT),
-        (DocPulseError, EXIT_INTERNAL),
+        (DocoPulseError, EXIT_INTERNAL),
     ],
 )
 def test_each_error_type_carries_its_documented_exit_code(error_type, expected_code):
